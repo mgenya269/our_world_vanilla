@@ -1,0 +1,35 @@
+
+name: Calculate Resource Pack SHA1
+
+on:
+  workflow_dispatch:
+
+jobs:
+  calculate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Calculate SHA1
+        run: |
+          FILE="resourcepack/Prism Vanilla+ 26.1 - 26.2.zip"
+
+          if [ ! -f "$FILE" ]; then
+            echo "ERROR: Resource pack not found: $FILE"
+            exit 1
+          fi
+
+          HASH=$(sha1sum "$FILE" | awk '{print $1}')
+
+          echo "Resource pack: $FILE"
+          echo "SHA1: $HASH"
+
+          {
+            echo "## Resource Pack SHA1"
+            echo ""
+            echo "**File:** \`$FILE\`"
+            echo ""
+            echo "**SHA1:** \`$HASH\`"
+          } >> "$GITHUB_STEP_SUMMARY"
