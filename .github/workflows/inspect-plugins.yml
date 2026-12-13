@@ -1,0 +1,202 @@
+
+name: Inspect plugin JAR files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Inspect plugin archives
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          import hashlib
+
+          plugins = [
+              Path("plugins/PrismVanillaPlus-1.0.0.jar"),
+              Path("plugins/survival-unlocked-1.6.0.jar"),
+              Path("plugins/LogiCraftt-1.8.jar"),
+          ]
+
+          output = Path("plugin-inspection")
+          output.mkdir(exist_ok=True)
+
+          report = [
+              "# OUR WORLD Vanilla+ — Plugin inspection",
+              "",
+              "Отчёт создан автоматически через GitHub Actions.",
+              "JAR-файлы не запускались. Проверялось только их содержимое.",
+              ""
+          ]
+
+          total_limit = 1024 * 1024
+          total_written = 0
+
+          for jar in plugins:
+              report += [
+                  "---",
+                  "",
+                  f"## {jar.name}",
+                  ""
+              ]
+
+              if not jar.exists():
+                  report.append("**ОШИБКА:** файл не найден.")
+                  report.append("")
+                  continue
+
+              data = jar.read_bytes()
+              sha256 = hashlib.sha256(data).hexdigest()
+
+              report += [
+                  f"- Размер: {len(data)} байт",
+                  f"- SHA-256: `{sha256}`",
+                  ""
+              ]
+
+              try:
+                  with zipfile.ZipFile(jar) as archive:
+                      bad_file = archive.testzip()
+
+                      if bad_file:
+                          report.append(
+                              f"**ОШИБКА ZIP:** повреждён файл `{bad_file}`."
+                          )
+                          continue
+
+                      names = archive.namelist()
+
+                      report.append("### Список файлов внутри JAR")
+                      report.append("")
+
+                      for name in names[:400]:
+                          report.append(f"- `{name}`")
+
+                      if len(names) > 400:
+                          report.append(
+                              f"- Остальные файлы не показаны: {len(names) - 400}"
+                          )
+
+                      report += ["", "### Метаданные и конфигурации", ""]
+
+                      candidates = []
+
+                      for name in names:
+                          lower = name.lower()
+                          base = lower.rsplit("/", 1)[-1]
+
+                          is_metadata = (
+                              base in (
+                                  "plugin.yml",
+                                  "paper-plugin.yml",
+                                  "bungee.yml",
+                                  "velocity-plugin.json"
+                              )
+                          )
+
+                          is_config = (
+                              lower.endswith((
+                                  ".yml", ".yaml", ".properties",
+                                  ".json", ".toml"
+                              ))
+                              and (
+                                  "config" in lower
+                                  or "default" in lower
+                                  or "setting" in lower
+                                  or is_metadata
+                              )
+                          )
+
+                          if is_metadata or is_config:
+                              candidates.append(name)
+
+                      if not candidates:
+                          report.append(
+                              "Подходящие файлы метаданных или конфигураций "
+                              "в архиве не найдены."
+                          )
+
+                      for name in candidates:
+                          info = archive.getinfo(name)
+
+                          report += [
+                              f"#### `{name}`",
+                              ""
+                          ]
+
+                          if info.file_size > 131072:
+                              report.append(
+                                  "Файл пропущен: размер больше 128 КБ."
+                              )
+                              report.append("")
+                              continue
+
+                          if total_written + info.file_size > total_limit:
+                              report.append(
+                                  "Файл пропущен: достигнут общий лимит отчёта."
+                              )
+                              report.append("")
+                              continue
+
+                          content = archive.read(name)
+
+                          try:
+                              decoded = content.decode("utf-8")
+                          except UnicodeDecodeError:
+                              report.append(
+                                  "Файл пропущен: не удалось прочитать как UTF-8."
+                              )
+                              report.append("")
+                              continue
+
+                          total_written += len(content)
+
+                          report += [
+                              "```text",
+                              decoded,
+                              "```",
+                              ""
+                          ]
+
+              except zipfile.BadZipFile:
+                  report.append("**ОШИБКА:** файл не является корректным ZIP/JAR.")
+              except Exception as error:
+                  report.append(f"**ОШИБКА:** {type(error).__name__}: {error}")
+
+              report.append("")
+
+          report += [
+              "---",
+              "",
+              "Проверка не подтверждает совместимость плагинов с сервером "
+              "и не заменяет тестирование в Minecraft."
+          ]
+
+          target = output / "REPORT.md"
+          target.write_text("\n".join(report), encoding="utf-8")
+
+          print(f"Отчёт создан: {target}")
+          PY
+
+      - name: Save inspection report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add plugin-inspection/REPORT.md
+
+          if git diff --cached --quiet; then
+            echo "Изменений в отчёте нет."
+          else
+            git commit -m "Add automatic plugin inspection report"
+            git push
+          fi
