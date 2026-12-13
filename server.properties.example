@@ -1,29 +1,60 @@
-# OUR WORLD Vanilla+ — server.properties
+
+# ==========================================
+# OUR WORLD Vanilla+
 # Minecraft Java 26.1.1
-# Paper
+# Server software: Paper
+# ==========================================
 
 # Основные настройки
+motd=OUR WORLD Vanilla+
 gamemode=survival
+force-gamemode=true
 difficulty=hard
 hardcore=false
-force-gamemode=true
-max-players=2
-motd=OUR WORLD Vanilla+
+max-players=5
+pvp=true
 
-# Доступ к серверу
-# Разрешает вход игрокам с неофициальными лаунчерами
+# Мир
+level-name=world
+level-seed=
+level-type=minecraft:normal
+generate-structures=true
+
+# Доступ игроков
 online-mode=false
-
-# Белый список отключён — подключиться может любой игрок
 white-list=false
+enforce-whitelist=false
+enforce-secure-profile=false
 
-# Ресурспак
-# Заполнить после загрузки архива через панель Falix
-resource-pack=
-resource-pack-sha1=
-require-resource-pack=false
-resource-pack-prompt=
+# Безопасность и права
+spawn-protection=0
+op-permission-level=4
+function-permission-level=2
+player-idle-timeout=0
+allow-flight=false
 
-# Дистанции прорисовки
+# Производительность
 view-distance=10
-simulation-distance=10
+simulation-distance=6
+entity-broadcast-range-percentage=100
+max-tick-time=60000
+network-compression-threshold=256
+
+# Сеть
+server-ip=
+server-port=25565
+enable-status=true
+enable-query=false
+enable-rcon=false
+
+# Ресурспак Prism Vanilla+
+resource-pack=https://github.com/mgenya269/our_world_vanilla/releases/download/resourcepack-v1.0/Prism.Vanilla%2B.26.1.-.26.2.zip
+resource-pack-sha1=f5d87012b98352193e8fe342998f35167630bd66
+require-resource-pack=false
+resource-pack-prompt={"text":"Рекомендуемый ресурспак OUR WORLD Vanilla+"}
+
+# Дополнительные параметры
+enable-command-block=false
+enable-jmx-monitoring=false
+sync-chunk-writes=true
+prevent-proxy-connections=false
