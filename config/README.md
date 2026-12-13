@@ -7,7 +7,7 @@ OUR WORLD Vanilla+ — Configuration
 - Платформа: Paper.
 - Версия Minecraft Java: 26.1.1.
 - Режим игры: Survival.
-- Сложность: Normal.
+- Сложность: Hard.
 - PvP: включено.
 - Максимальное количество игроков: 2.
 - Keep Inventory: выключено ("keepInventory=false").
