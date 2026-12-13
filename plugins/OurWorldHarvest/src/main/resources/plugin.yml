@@ -1,0 +1,6 @@
+name: OurWorldHarvest
+version: 1.0.0
+main: org.tiller.Tiller
+api-version: '1.21'
+folia-supported: true
+description: Customized crop harvesting and replanting
