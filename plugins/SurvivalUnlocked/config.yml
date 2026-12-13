@@ -1,0 +1,74 @@
+
+config:
+  version: 1.6.0
+
+modules:
+  better-armor-stands:
+    enabled: true
+
+  better-tridents:
+    enabled: true
+
+  call-your-pets:
+    enabled: true
+    call-radius: 64
+    stop-distance: 4
+    follow-time: 100
+
+  coordinate-hud:
+    enabled: true
+    format: <x> <y> <z>  <yellow><direction>
+    refresh-interval: 2
+
+  custom-shaped-portals:
+    enabled: true
+    minimum-portal-size: 6
+    maximum-portal-width: 21
+    maximum-portal-height: 21
+
+  invisible-item-frames:
+    enabled: true
+
+  keep-baby-animals:
+    enabled: true
+
+  lock-chests:
+    enabled: true
+
+  more-mob-heads:
+    enabled: true
+
+  player-head-drops:
+    enabled: false
+
+  scorch-vines:
+    enabled: true
+
+  shear-name-tags:
+    enabled: true
+
+  silence-mobs:
+    enabled: true
+
+  silk-touch-paintings:
+    enabled: true
+
+  silk-touch-spawners:
+    enabled: false
+
+  smooth-sleep-transition:
+    enabled: true
+    time-rate: 120
+
+  throwable-fireballs:
+    enabled: false
+
+  transfer-your-pets:
+    enabled: true
+
+  villagers-follow-emeralds:
+    enabled: true
+    follow-speed: 0.6
+
+  zombie-horse:
+    enabled: true
