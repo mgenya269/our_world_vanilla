@@ -1,0 +1,31 @@
+
+name: Verify Released Resource Pack
+
+on:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download released resource pack
+        run: |
+          curl -fL \
+            "https://github.com/mgenya269/our_world_vanilla/releases/download/resourcepack-v1.0/Prism.Vanilla%2B.26.1.-.26.2.zip" \
+            -o resourcepack.zip
+
+      - name: Calculate SHA1
+        run: |
+          sha1sum resourcepack.zip
+
+      - name: Verify expected SHA1
+        run: |
+          EXPECTED="f5d87012b98352193e8fe342998f35167630bd66"
+          ACTUAL=$(sha1sum resourcepack.zip | awk '{print $1}')
+
+          echo "Expected: $EXPECTED"
+          echo "Actual:   $ACTUAL"
+
+          test "$EXPECTED" = "$ACTUAL"
+          echo "Resource pack SHA1 verified!"
