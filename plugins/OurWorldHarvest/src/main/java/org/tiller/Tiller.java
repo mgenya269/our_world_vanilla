@@ -4,17 +4,20 @@ package org.tiller;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
-import org.bukkit.entity.EquipmentSlot;
+import org.bukkit.Particle;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.Ageable;
+import org.bukkit.entity.EquipmentSlot;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,13 +40,15 @@ public class Tiller extends JavaPlugin implements Listener {
         Material.NETHERITE_HOE
     );
 
+    private final Set<Block> pendingBlocks = new HashSet<>();
+
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
         getLogger().info("OurWorldHarvest enabled");
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onBlockBreak(BlockBreakEvent event) {
         if (event.isCancelled()) return;
 
@@ -57,6 +62,8 @@ public class Tiller extends JavaPlugin implements Listener {
         if (!HOES.contains(tool.getType())) return;
 
         Block block = event.getBlock();
+
+        if (pendingBlocks.contains(block)) return;
 
         if (!(block.getBlockData() instanceof Ageable crop)) return;
         if (crop.getAge() != crop.getMaximumAge()) return;
@@ -89,32 +96,59 @@ public class Tiller extends JavaPlugin implements Listener {
         if (!hasPlantingItem) return;
 
         event.setDropItems(false);
+        pendingBlocks.add(block);
 
-        for (ItemStack drop : drops) {
-            Map<Integer, ItemStack> leftovers =
-                player.getInventory().addItem(drop.clone());
-
-            for (ItemStack leftover : leftovers.values()) {
-                block.getWorld().dropItemNaturally(
-                    block.getLocation(), leftover
-                );
-            }
-        }
-
-        // Один запрос на износ за успешный автоматический сбор.
-        // Paper учитывает зачарования и обработку поломки предмета.
-        player.damageItemStack(EquipmentSlot.HAND, 1);
-
+        ItemStack originalTool = tool.clone();
         Material originalType = cropType;
 
-        Bukkit.getScheduler().runTaskLater(this, () -> {
+        Bukkit.getScheduler().runTask(this, () -> {
+            pendingBlocks.remove(block);
+
+            // Если блок не разрушен, ничего не выдаём.
             if (!block.getType().isAir()) return;
 
+            // Выдаём урожай только после подтверждения разрушения.
+            for (ItemStack drop : drops) {
+                Map<Integer, ItemStack> leftovers =
+                    player.getInventory().addItem(drop.clone());
+
+                for (ItemStack leftover : leftovers.values()) {
+                    block.getWorld().dropItemNaturally(
+                        block.getLocation(), leftover
+                    );
+                }
+            }
+
+            // Эффект сбора урожая.
+            block.getWorld().spawnParticle(
+                Particle.HAPPY_VILLAGER,
+                block.getLocation().add(0.5, 0.4, 0.5),
+                8, 0.25, 0.2, 0.25, 0.02
+            );
+
+            // Износ, только если в руке остался тот же предмет.
+            if (player.isOnline()) {
+                ItemStack currentTool =
+                    player.getInventory().getItemInMainHand();
+
+                if (currentTool.isSimilar(originalTool)) {
+                    player.damageItemStack(EquipmentSlot.HAND, 1);
+                }
+            }
+
+            // Автоматическая пересадка.
             block.setType(originalType);
 
             Ageable newCrop = (Ageable) block.getBlockData();
             newCrop.setAge(0);
             block.setBlockData(newCrop);
-        }, 1L);
+
+            // Эффект посадки.
+            block.getWorld().spawnParticle(
+                Particle.COMPOSTER,
+                block.getLocation().add(0.5, 0.4, 0.5),
+                6, 0.2, 0.15, 0.2, 0.02
+            );
+        });
     }
 }
