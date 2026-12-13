@@ -1,0 +1,35 @@
+
+name: Build OurWorldHarvest
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'plugins/OurWorldHarvest/**'
+      - '.github/workflows/build-our-world-harvest.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build plugin
+        working-directory: plugins/OurWorldHarvest
+        run: mvn --batch-mode clean package
+
+      - name: Upload plugin JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: OurWorldHarvest
+          path: plugins/OurWorldHarvest/target/OurWorldHarvest-1.0.0.jar
+          if-no-files-found: error
