@@ -1,0 +1,45 @@
+
+features:
+  harvest:
+    enabled: true
+
+  leaf-decay:
+    enabled: true
+    radius: 5
+    max-leaves: 128
+    leaves-per-tick: 8
+
+  double-doors:
+    enabled: true
+
+  durability:
+    enabled: true
+    threshold-percent: 10.0
+    cooldown-seconds: 5
+
+  nest-notify:
+    enabled: true
+    egg-radius: 4
+    egg-cooldown-seconds: 15
+    beehive-check-seconds: 30
+    beehive-radius: 8
+    beehive-cooldown-seconds: 600
+
+  grief-guard:
+    enabled: true
+    prevent-enderman-pickup: false
+    prevent-creeper-grief: false
+    prevent-ghast-grief: false
+
+  anvil-colors:
+    enabled: true
+
+  horse-stats:
+    enabled: true
+
+  death-coords:
+    enabled: true
+
+  villager-trades:
+    enabled: true
+    radius: 16
