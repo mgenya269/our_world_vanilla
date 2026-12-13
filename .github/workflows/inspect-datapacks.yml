@@ -1,0 +1,111 @@
+
+name: Inspect Datapacks
+
+on:
+  workflow_dispatch:
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect datapack ZIP files
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          files = sorted(Path("datapacks").glob("*.zip"))
+
+          if not files:
+              print("ERROR: No datapack ZIP files found.")
+              sys.exit(1)
+
+          errors = []
+
+          print(f"Found {len(files)} ZIP files.\n")
+
+          for file in files:
+              print("=" * 60)
+              print(f"FILE: {file.name}")
+              print(f"SIZE: {file.stat().st_size} bytes")
+
+              try:
+                  with zipfile.ZipFile(file) as archive:
+                      bad_file = archive.testzip()
+
+                      if bad_file:
+                          print(f"ERROR: Damaged file inside ZIP: {bad_file}")
+                          errors.append(file.name)
+                          continue
+
+                      names = archive.namelist()
+                      metadata_files = [
+                          name for name in names
+                          if name.rstrip("/").split("/")[-1] == "pack.mcmeta"
+                      ]
+
+                      if not metadata_files:
+                          print("ERROR: pack.mcmeta not found.")
+                          errors.append(file.name)
+                          continue
+
+                      print("ZIP integrity: OK")
+                      print("Found pack.mcmeta:")
+
+                      for metadata in metadata_files:
+                          print(f"  {metadata}")
+
+                      root_metadata = [
+                          name for name in metadata_files
+                          if name in ("pack.mcmeta", "./pack.mcmeta")
+                      ]
+
+                      metadata_path = (
+                          root_metadata[0]
+                          if root_metadata
+                          else metadata_files[0]
+                      )
+
+                      metadata = json.loads(
+                          archive.read(metadata_path).decode("utf-8")
+                      )
+
+                      print("JSON metadata: VALID")
+                      print(json.dumps(metadata, indent=2, ensure_ascii=False))
+
+                      root_data = any(
+                          name.startswith("data/")
+                          for name in names
+                      )
+
+                      print(
+                          "Root data directory:",
+                          "FOUND" if root_data else "NOT FOUND"
+                      )
+
+                      if not root_metadata:
+                          print("WARNING: pack.mcmeta is inside a subfolder.")
+
+                      if not root_data:
+                          print("WARNING: data/ is not at ZIP root.")
+
+              except Exception as error:
+                  print(f"ERROR: {error}")
+                  errors.append(file.name)
+
+          print("\n" + "=" * 60)
+
+          if errors:
+              print("Inspection completed with errors:")
+              for name in errors:
+                  print(f"- {name}")
+              sys.exit(1)
+
+          print("All ZIP archives passed basic integrity and metadata checks.")
+          PY
