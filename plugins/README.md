@@ -4,12 +4,23 @@ OUR WORLD Vanilla+ — Plugins
 
 Выбранные плагины
 
-Плагин| Файл| Версия| Статус
-PrismVanilla+| "PrismVanillaPlus-1.0.0.jar"| 1.0.0| Загружен
-Survival Unlocked| "survival-unlocked-1.6.0.jar"| 1.6.0| Загружен
-LogicCraft| "LogiCraftt-1.8.jar"| 1.8| Загружен
+PrismVanilla+
 
-Назначение
+- Файл: "PrismVanillaPlus-1.0.0.jar"
+- Версия: 1.0.0
+- Статус: Загружен в GitHub.
+
+Survival Unlocked
+
+- Файл: "survival-unlocked-1.6.0.jar"
+- Версия: 1.6.0
+- Статус: Загружен в GitHub.
+
+LogicCraft
+
+- Файл: "LogiCraftt-1.8.jar"
+- Версия: 1.8
+- Статус: Загружен в GitHub.
 
 - PrismVanilla+ — небольшие улучшения привычного выживания.
 - Survival Unlocked — дополнительные ванильные механики и игровые мелочи.
@@ -42,7 +53,3 @@ LogicCraft| "LogiCraftt-1.8.jar"| 1.8| Загружен
 - [ ] Совместная работа плагинов протестирована на сервере.
 
 Важно: наличие файлов в GitHub не подтверждает успешную загрузку плагинов на сервере. Фактическое тестирование ещё не проводилось.
-
-Исключённые плагины
-
-Zen's Vanilla Enhanced не входит в текущий комплект.
