@@ -91,6 +91,8 @@ public class Tiller extends JavaPlugin implements Listener {
         Material originalType = cropType;
 
         Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (!block.getType().isAir()) return;
+
             block.setType(originalType);
 
             Ageable newCrop = (Ageable) block.getBlockData();
