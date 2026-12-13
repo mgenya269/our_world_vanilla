@@ -4,6 +4,7 @@ package org.tiller;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
+import org.bukkit.entity.EquipmentSlot;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.entity.Player;
@@ -16,6 +17,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class Tiller extends JavaPlugin implements Listener {
 
@@ -24,6 +26,15 @@ public class Tiller extends JavaPlugin implements Listener {
         Material.CARROTS, Material.CARROT,
         Material.POTATOES, Material.POTATO,
         Material.BEETROOTS, Material.BEETROOT_SEEDS
+    );
+
+    private static final Set<Material> HOES = Set.of(
+        Material.WOODEN_HOE,
+        Material.STONE_HOE,
+        Material.IRON_HOE,
+        Material.GOLDEN_HOE,
+        Material.DIAMOND_HOE,
+        Material.NETHERITE_HOE
     );
 
     @Override
@@ -41,6 +52,10 @@ public class Tiller extends JavaPlugin implements Listener {
         if (player.getGameMode() == GameMode.CREATIVE ||
             player.getGameMode() == GameMode.SPECTATOR) return;
 
+        ItemStack tool = player.getInventory().getItemInMainHand();
+
+        if (!HOES.contains(tool.getType())) return;
+
         Block block = event.getBlock();
 
         if (!(block.getBlockData() instanceof Ageable crop)) return;
@@ -50,8 +65,6 @@ public class Tiller extends JavaPlugin implements Listener {
         Material plantingItem = PLANTING_ITEMS.get(cropType);
 
         if (plantingItem == null) return;
-
-        ItemStack tool = player.getInventory().getItemInMainHand();
 
         List<ItemStack> drops = new ArrayList<>(
             block.getDrops(tool, player)
@@ -87,6 +100,10 @@ public class Tiller extends JavaPlugin implements Listener {
                 );
             }
         }
+
+        // Один запрос на износ за успешный автоматический сбор.
+        // Paper учитывает зачарования и обработку поломки предмета.
+        player.damageItemStack(EquipmentSlot.HAND, 1);
 
         Material originalType = cropType;
 
