@@ -1,79 +1,101 @@
 
 package org.tiller;
 
-import org.tiller.commands.TillerCommand;
-import org.tiller.util.BlockHandler;
-import org.tiller.util.ConfigManager;
-import org.tiller.util.MessageUtil;
-import org.tiller.util.PlayerManager;
-
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Material;
+import org.bukkit.block.Block;
+import org.bukkit.block.data.Ageable;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.plugin.PluginDescriptionFile;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public class Tiller extends JavaPlugin implements Listener {
-    public final PluginDescriptionFile description = this.getDescription();
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
-    private ConfigManager configManager;
-    private PlayerManager playerManager;
-    private BlockHandler blockHandler;
-    private MessageUtil messageUtil;
+public class Tiller extends JavaPlugin implements Listener {
+
+    private static final Map<Material, Material> PLANTING_ITEMS = Map.of(
+        Material.WHEAT, Material.WHEAT_SEEDS,
+        Material.CARROTS, Material.CARROT,
+        Material.POTATOES, Material.POTATO,
+        Material.BEETROOTS, Material.BEETROOT_SEEDS
+    );
 
     @Override
     public void onEnable() {
-        configManager = new ConfigManager(this);
-        playerManager = new PlayerManager(this);
-        blockHandler = new BlockHandler(this, isFolia());
-        messageUtil = new MessageUtil(this);
-
-        TillerCommand commands = new TillerCommand(this);
-
-        getCommand("tiller").setExecutor(commands);
-        getCommand("tiller").setTabCompleter(commands);
-
         getServer().getPluginManager().registerEvents(this, this);
-
-        playerManager.loadPlayerStates();
-
-        getLogger().info("OurWorldHarvest is enabled");
-    }
-
-    public ConfigManager getConfigManager() {
-        return configManager;
-    }
-
-    public PlayerManager getPlayerManager() {
-        return playerManager;
-    }
-
-    public MessageUtil getMessageUtil() {
-        return messageUtil;
-    }
-
-    public BlockHandler getBlockHandler() {
-        return blockHandler;
-    }
-
-    public static boolean isFolia() {
-        try {
-            Class.forName("io.papermc.paper.threadedregions.RegionizedServer");
-            return true;
-        } catch (ClassNotFoundException e) {
-            return false;
-        }
-    }
-
-    @Override
-    public void onDisable() {
-        if (playerManager != null) {
-            playerManager.writePlayerStates();
-        }
+        getLogger().info("OurWorldHarvest enabled");
     }
 
     @EventHandler
     public void onBlockBreak(BlockBreakEvent event) {
-        blockHandler.handleBlockBreak(event);
+        if (event.isCancelled()) return;
+
+        Player player = event.getPlayer();
+
+        if (player.getGameMode() == GameMode.CREATIVE ||
+            player.getGameMode() == GameMode.SPECTATOR) return;
+
+        Block block = event.getBlock();
+
+        if (!(block.getBlockData() instanceof Ageable crop)) return;
+        if (crop.getAge() != crop.getMaximumAge()) return;
+
+        Material cropType = block.getType();
+        Material plantingItem = PLANTING_ITEMS.get(cropType);
+
+        if (plantingItem == null) return;
+
+        ItemStack tool = player.getInventory().getItemInMainHand();
+
+        List<ItemStack> drops = new ArrayList<>(
+            block.getDrops(tool, player)
+        );
+
+        boolean hasPlantingItem = false;
+
+        for (int i = 0; i < drops.size(); i++) {
+            ItemStack drop = drops.get(i);
+
+            if (drop.getType() == plantingItem && drop.getAmount() > 0) {
+                drop.setAmount(drop.getAmount() - 1);
+                hasPlantingItem = true;
+
+                if (drop.getAmount() == 0) {
+                    drops.remove(i);
+                }
+                break;
+            }
+        }
+
+        if (!hasPlantingItem) return;
+
+        event.setDropItems(false);
+
+        for (ItemStack drop : drops) {
+            Map<Integer, ItemStack> leftovers =
+                player.getInventory().addItem(drop.clone());
+
+            for (ItemStack leftover : leftovers.values()) {
+                block.getWorld().dropItemNaturally(
+                    block.getLocation(), leftover
+                );
+            }
+        }
+
+        Material originalType = cropType;
+
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            block.setType(originalType);
+
+            Ageable newCrop = (Ageable) block.getBlockData();
+            newCrop.setAge(0);
+            block.setBlockData(newCrop);
+        }, 1L);
     }
 }
