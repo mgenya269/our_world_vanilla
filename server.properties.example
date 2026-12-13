@@ -1,0 +1,29 @@
+# OUR WORLD Vanilla+ — server.properties
+# Minecraft Java 26.1.1
+# Paper
+
+# Основные настройки
+gamemode=survival
+difficulty=hard
+hardcore=false
+force-gamemode=true
+max-players=2
+motd=OUR WORLD Vanilla+
+
+# Доступ к серверу
+# Разрешает вход игрокам с неофициальными лаунчерами
+online-mode=false
+
+# Белый список отключён — подключиться может любой игрок
+white-list=false
+
+# Ресурспак
+# Заполнить после загрузки архива через панель Falix
+resource-pack=
+resource-pack-sha1=
+require-resource-pack=false
+resource-pack-prompt=
+
+# Дистанции прорисовки
+view-distance=10
+simulation-distance=10
