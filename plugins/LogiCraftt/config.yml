@@ -1,0 +1,340 @@
+
+language:
+  default: "en_US"
+  fallback: "en_US"
+  per_player: true
+
+modules:
+  ghost_hud:
+    enabled: false
+    actionbar:
+      enabled: false
+      range_blocks: 5
+      tick_period: 5
+
+  biome_title:
+    enabled: true
+    cooldown_ticks: 160
+    fade_in_ticks: 10
+    stay_ticks: 35
+    fade_out_ticks: 10
+    disabled_worlds: []
+    colors:
+      PLAINS: "&a"
+      SUNFLOWER_PLAINS: "&a"
+      MEADOW: "&a"
+      FOREST: "&2"
+      FLOWER_FOREST: "&2"
+      WINDSWEPT_FOREST: "&2"
+      DARK_FOREST: "&2"
+      BIRCH_FOREST: "&a"
+      OLD_GROWTH_BIRCH_FOREST: "&a"
+      JUNGLE: "&a"
+      SPARSE_JUNGLE: "&a"
+      BAMBOO_JUNGLE: "&a"
+      DESERT: "&e"
+      BADLANDS: "&6"
+      WOODED_BADLANDS: "&6"
+      ERODED_BADLANDS: "&6"
+      SAVANNA: "&6"
+      SAVANNA_PLATEAU: "&6"
+      WINDSWEPT_SAVANNA: "&6"
+      TAIGA: "&b"
+      SNOWY_TAIGA: "&b"
+      OLD_GROWTH_PINE_TAIGA: "&b"
+      OLD_GROWTH_SPRUCE_TAIGA: "&b"
+      SNOWY_PLAINS: "&f"
+      ICE_SPIKES: "&f"
+      GROVE: "&f"
+      SNOWY_SLOPES: "&f"
+      FROZEN_PEAKS: "&f"
+      RIVER: "&b"
+      FROZEN_RIVER: "&b"
+      BEACH: "&e"
+      SNOWY_BEACH: "&f"
+      STONY_SHORE: "&7"
+      OCEAN: "&3"
+      WARM_OCEAN: "&3"
+      LUKEWARM_OCEAN: "&3"
+      COLD_OCEAN: "&3"
+      FROZEN_OCEAN: "&3"
+      DEEP_OCEAN: "&1"
+      DEEP_LUKEWARM_OCEAN: "&1"
+      DEEP_COLD_OCEAN: "&1"
+      DEEP_FROZEN_OCEAN: "&1"
+      WINDSWEPT_HILLS: "&7"
+      WINDSWEPT_GRAVELLY_HILLS: "&7"
+      JAGGED_PEAKS: "&7"
+      STONY_PEAKS: "&7"
+      LUSH_CAVES: "&2"
+      DRIPSTONE_CAVES: "&6"
+      DEEP_DARK: "&8"
+      MUSHROOM_FIELDS: "&d"
+      CHERRY_GROVE: "&d"
+
+  dynamic_light:
+    enabled: true
+    water_dim:
+      enabled: true
+      reduce_by: 4
+    dropped_items:
+      enabled: true
+      radius: 16
+    torch_respect_particles: true
+    tick_period: 3
+    cleanup_delay_ticks: 6
+    light_level: 15
+    place_at: "FEET"
+    disabled_worlds: []
+    water_extinguish: true
+    items:
+      - TORCH
+      - SOUL_TORCH
+      - LANTERN
+      - SOUL_LANTERN
+      - GLOWSTONE
+      - SEA_LANTERN
+      - SHROOMLIGHT
+      - OCHRE_FROGLIGHT
+      - VERDANT_FROGLIGHT
+      - PEARLESCENT_FROGLIGHT
+      - CAMPFIRE
+      - BEACON
+      - END_ROD
+      - CRYING_OBSIDIAN
+
+  block_physics:
+    enabled: true
+    disabled_worlds: []
+    smart_suffocation:
+      enabled: true
+      max_falling_blocks_safe: 3
+      check_radius: 1.6
+    compaction:
+      enabled: false
+      min_stack_to_compact: 8
+      gravel_to: COBBLESTONE
+      sand_to: SANDSTONE
+    chain_collapse:
+      enabled: false
+      max_column_height: 40
+      delay_ticks_per_block: 2
+      only_same_material: true
+
+  xp_fusion:
+    enabled: true
+    tick_period: 20
+    radius_blocks: 12
+    glow_threshold_xp: 15
+    particle_on_merge: true
+
+  fast_flow:
+    enabled: true
+    siphon:
+      enabled: true
+      allow_ender_chest_item: true
+      allow_shulker_boxes: true
+    quick_deposit:
+      enabled: true
+      only_deposit_items_already_in_container: true
+      include_hotbar: true
+
+  oxygen_bottles:
+    enabled: true
+    bubbles: 4
+    cooldown_ticks: 30
+    fill_delay_ticks: 5
+    require_underwater_eyes: true
+    consume_bottle: true
+
+  cave_quake:
+    enabled: false
+    disabled_worlds: []
+    tick_period: 60
+    min_y: -10
+    cooldown_ticks: 1200
+    chance_per_check: 0.32
+    radius_blocks: 40
+    max_dripstone_drop: 8
+    falling_hurts: true
+    two_phase:
+      enabled: true
+      warning_delay_ticks: 36
+      warning_particles: true
+    cave_size_gate:
+      enabled: true
+      samples: 30
+      sample_radius: 10
+      air_ratio_required: 0.40
+    loose_gravel:
+      enabled: true
+      radius_blocks: 10
+      max_falls: 18
+      delay_ticks_between: 1
+      include_sand: true
+    screen_shake:
+      enabled: false
+      shakes: 6
+      interval_ticks: 3
+      strength: 0.03
+      rotate_camera: false
+      yaw_jitter_degrees: 1.5
+      pitch_jitter_degrees: 1.0
+      restore_view: false
+      ignore_in_water: true
+      ignore_if_flying: true
+    audio:
+      enabled: true
+      warning_pulses: 4
+      warning_interval_ticks: 6
+      warning_volume: 1.0
+      impact_volume: 1.1
+      far_rumble_radius: 12
+
+  ambient_sound:
+    enabled: true
+    fade_in_step: 0.20
+    fade_out_step: 0.10
+    min_intensity_to_play: 0.15
+    disabled_worlds: []
+    tick_period: 40
+    chance_per_check: 0.18
+    cooldown_ticks: 200
+    cave_gate:
+      enabled: true
+      samples: 36
+      sample_radius: 10
+      air_ratio_required: 0.68
+      min_y: 30
+    mountain_gate:
+      enabled: true
+      min_y: 140
+    volume: 0.55
+    radius: 12
+
+  water_drip:
+    enabled: true
+    disabled_worlds: []
+    tick_period: 40
+    chance_per_check: 0.20
+    cooldown_ticks: 140
+    volume: 0.45
+    max_y: 40
+    scan_up_blocks: 8
+    radius: 10
+
+  campfire_cook:
+    enabled: true
+    radius: 2
+    cook_ticks: 80
+
+  door_sync:
+    enabled: false
+    include_trapdoors: true
+    include_fence_gates: true
+
+  harvest_replant:
+    enabled: false
+
+  wet_boots:
+    enabled: true
+    disabled_worlds: []
+    duration_ticks: 200
+    step_cooldown_ticks: 6
+    splash_on_exit: true
+    drip_particles: true
+    drip_chance_per_step: 0.20
+    volume: 0.45
+    pitch_min: 0.9
+    pitch_max: 1.15
+    ignore_if_flying: true
+    ignore_if_sneaking: false
+    require_on_ground: true
+
+  food_hint:
+    enabled: true
+    show_on_hold: true
+    show_on_eat: true
+    force_config_text: true
+    debug_prefix: false
+    tick_period: 10
+    hold_keep_ticks: 40
+    text: "&e{food}  &8|  {psat} {satbar}"
+    parts:
+      show_food_gain: true
+      show_sat_gain: false
+      show_food_bar: false
+      show_player_sat: true
+      show_player_sat_bar: true
+      show_name: false
+
+  carry_on:
+    enabled: false
+    disabled_worlds: []
+    require_sneak: true
+    require_empty_hand: true
+    cooldown_ticks: 15
+    visuals:
+      use_display_entities: true
+      update_period_ticks: 2
+      offset:
+        x: 0.0
+        y: -0.55
+        z: 0.55
+      scale: 0.70
+    blocks:
+      enabled: true
+      max_pickup_distance: 4.0
+      max_place_distance: 5.0
+      allow_double_chests: false
+      allowed_blocks:
+        - CHEST
+        - TRAPPED_CHEST
+        - BARREL
+        - FURNACE
+        - BLAST_FURNACE
+        - SMOKER
+        - SHULKER_BOX
+        - WHITE_SHULKER_BOX
+        - ORANGE_SHULKER_BOX
+        - MAGENTA_SHULKER_BOX
+        - LIGHT_BLUE_SHULKER_BOX
+        - YELLOW_SHULKER_BOX
+        - LIME_SHULKER_BOX
+        - PINK_SHULKER_BOX
+        - GRAY_SHULKER_BOX
+        - LIGHT_GRAY_SHULKER_BOX
+        - CYAN_SHULKER_BOX
+        - PURPLE_SHULKER_BOX
+        - BLUE_SHULKER_BOX
+        - BROWN_SHULKER_BOX
+        - GREEN_SHULKER_BOX
+        - RED_SHULKER_BOX
+        - BLACK_SHULKER_BOX
+        - FLOWER_POT
+    mobs:
+      enabled: true
+      allowed_entities:
+        - CHICKEN
+        - RABBIT
+        - SHEEP
+        - PIG
+        - COW
+        - WOLF
+        - CAT
+        - FOX
+        - ARMADILLO
+      disallow_hostile: true
+      disallow_bosses: true
+      disallow_leashed: true
+      disallow_with_passengers: true
+      combat_lock:
+        enabled: true
+        lock_ticks_after_damage: 120
+      penalties:
+        speed_multiplier: 0.80
+        disable_sprint: false
+        disable_jump: false
+        disable_flight: true
+    safety:
+      on_logout: "RESTORE_ORIGINAL"
