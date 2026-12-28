@@ -1,0 +1,5 @@
+name: OurWorldFertilizer
+version: 1.0.0
+main: org.ourworld.fertilizer.OurWorldFertilizer
+api-version: '26.1'
+description: Area-based bone meal growth for four crops
