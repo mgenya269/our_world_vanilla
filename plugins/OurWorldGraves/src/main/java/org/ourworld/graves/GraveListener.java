@@ -1,4 +1,3 @@
-
 package org.ourworld.graves;
 
 import org.bukkit.Location;
@@ -25,20 +24,30 @@ public final class GraveListener implements Listener {
         Player player = event.getEntity();
         PlayerInventory inventory = player.getInventory();
 
-        ItemStack[] items = new ItemStack[GraveRecord.INVENTORY_SIZE];
+        ItemStack[] items =
+                new ItemStack[GraveRecord.INVENTORY_SIZE];
 
         ItemStack[] storage = inventory.getStorageContents();
 
-        for (int i = 0; i < Math.min(storage.length, 36); i++) {
-            items[i] = cloneItem(storage[i]);
+        // Основной инвентарь: 27 слотов.
+        // В Bukkit storageContents слоты 9-35 — основной инвентарь.
+        for (int i = 0; i < 27; i++) {
+            items[i] = cloneItem(storage[i + 9]);
         }
 
-        ItemStack[] armor = inventory.getArmorContents();
-
-        for (int i = 0; i < Math.min(armor.length, 4); i++) {
-            items[36 + i] = cloneItem(armor[i]);
+        // Хотбар: 9 слотов.
+        // В Bukkit storageContents слоты 0-8 — хотбар.
+        for (int i = 0; i < 9; i++) {
+            items[27 + i] = cloneItem(storage[i]);
         }
 
+        // Броня: фиксируем явно, не полагаясь на порядок массива.
+        items[36] = cloneItem(inventory.getHelmet());
+        items[37] = cloneItem(inventory.getChestplate());
+        items[38] = cloneItem(inventory.getLeggings());
+        items[39] = cloneItem(inventory.getBoots());
+
+        // Вторая рука.
         items[40] = cloneItem(inventory.getItemInOffHand());
 
         Location deathLocation = player.getLocation();
@@ -57,34 +66,27 @@ public final class GraveListener implements Listener {
         );
 
         try {
-            // Сначала сохраняем вещи.
+            // Сначала записываем все предметы на диск.
             plugin.getGraveManager().addGrave(grave);
 
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "Не удалось сохранить вещи игрока "
                             + player.getName()
-                            + ". Включается обычная смерть Minecraft."
+                            + ". Используется обычная смерть Minecraft."
             );
 
             exception.printStackTrace();
 
-            player.sendMessage(
-                    "§cНе удалось создать надгробие!"
-            );
-
+            player.sendMessage("§cНе удалось создать надгробие!");
             player.sendMessage(
                     "§eТвои вещи выпадут обычным способом."
             );
 
-            // Важно: не очищаем инвентарь,
-            // не отключаем выпадение вещей
-            // и не включаем сохранение инвентаря.
             return;
         }
 
-        // Только после успешного сохранения
-        // отменяем обычное выпадение вещей.
+        // Только после успешного сохранения отключаем выпадение.
         event.setKeepInventory(true);
         event.getDrops().clear();
 
@@ -92,14 +94,22 @@ public final class GraveListener implements Listener {
         inventory.setArmorContents(new ItemStack[4]);
         inventory.setItemInOffHand(null);
 
-        boolean placed = plugin.getPlacementManager()
-                .placeGrave(grave);
+        boolean placed = false;
+
+        try {
+            placed = plugin.getPlacementManager().placeGrave(grave);
+        } catch (Exception exception) {
+            plugin.getLogger().severe(
+                    "Вещи сохранены, но произошла ошибка размещения могилы "
+                            + grave.getGraveId()
+            );
+            exception.printStackTrace();
+        }
 
         if (placed) {
             player.sendMessage(
                     "§aТвои вещи сохранены в надгробии!"
             );
-
             player.sendMessage(
                     "§7Координаты могилы: §f"
                             + grave.getX() + " "
@@ -111,7 +121,6 @@ public final class GraveListener implements Listener {
                     "§eВещи сохранены, но безопасное место "
                             + "для надгробия пока не найдено."
             );
-
             player.sendMessage(
                     "§7Координаты смерти: §f"
                             + grave.getX() + " "
