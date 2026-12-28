@@ -1,3 +1,4 @@
+
 package org.ourworld.graves;
 
 import org.bukkit.Location;
@@ -26,21 +27,18 @@ public final class GraveListener implements Listener {
 
         ItemStack[] items = new ItemStack[GraveRecord.INVENTORY_SIZE];
 
-        // Основные 36 слотов.
         ItemStack[] storage = inventory.getStorageContents();
 
         for (int i = 0; i < Math.min(storage.length, 36); i++) {
             items[i] = cloneItem(storage[i]);
         }
 
-        // Броня: шлем, нагрудник, поножи, ботинки.
         ItemStack[] armor = inventory.getArmorContents();
 
         for (int i = 0; i < Math.min(armor.length, 4); i++) {
             items[36 + i] = cloneItem(armor[i]);
         }
 
-        // Вторая рука.
         items[40] = cloneItem(inventory.getItemInOffHand());
 
         Location deathLocation = player.getLocation();
@@ -61,17 +59,32 @@ public final class GraveListener implements Listener {
         try {
             // Сначала сохраняем вещи.
             plugin.getGraveManager().addGrave(grave);
+
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "Не удалось сохранить вещи игрока "
                             + player.getName()
+                            + ". Включается обычная смерть Minecraft."
             );
 
             exception.printStackTrace();
+
+            player.sendMessage(
+                    "§cНе удалось создать надгробие!"
+            );
+
+            player.sendMessage(
+                    "§eТвои вещи выпадут обычным способом."
+            );
+
+            // Важно: не очищаем инвентарь,
+            // не отключаем выпадение вещей
+            // и не включаем сохранение инвентаря.
             return;
         }
 
-        // После сохранения отключаем выпадение вещей.
+        // Только после успешного сохранения
+        // отменяем обычное выпадение вещей.
         event.setKeepInventory(true);
         event.getDrops().clear();
 
@@ -79,7 +92,6 @@ public final class GraveListener implements Listener {
         inventory.setArmorContents(new ItemStack[4]);
         inventory.setItemInOffHand(null);
 
-        // Пробуем разместить надгробие.
         boolean placed = plugin.getPlacementManager()
                 .placeGrave(grave);
 
