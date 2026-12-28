@@ -26,7 +26,6 @@ public final class GraveInventoryListener implements Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-
         Inventory top = event.getView().getTopInventory();
 
         if (!(top.getHolder() instanceof GraveInventoryHolder)) {
@@ -51,7 +50,6 @@ public final class GraveInventoryListener implements Listener {
 
     @EventHandler
     public void onInventoryDrag(InventoryDragEvent event) {
-
         Inventory top = event.getView().getTopInventory();
 
         if (!(top.getHolder() instanceof GraveInventoryHolder)) {
@@ -68,46 +66,72 @@ public final class GraveInventoryListener implements Listener {
 
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
-
         Inventory inventory = event.getView().getTopInventory();
 
         if (!(inventory.getHolder() instanceof GraveInventoryHolder holder)) {
             return;
         }
 
+        Player player = (Player) event.getPlayer();
         GraveManager manager = plugin.getGraveManager();
 
         try {
-            GraveRecord grave = manager.getGrave(holder.getGraveId());
+            GraveRecord original =
+                    manager.getGrave(holder.getGraveId());
 
-            if (grave == null) {
+            if (original == null) {
+                manager.unlockGrave(
+                        holder.getGraveId(),
+                        player.getUniqueId()
+                );
                 return;
             }
 
-            // Сохраняем броню.
+            // Создаём отдельную запись.
+            // Исходная могила не меняется до успешного сохранения.
+            GraveRecord updated = new GraveRecord(
+                    original.getGraveId(),
+                    original.getOwnerId(),
+                    original.getOwnerName(),
+                    original.getWorldId(),
+                    original.getWorldName(),
+                    original.getX(),
+                    original.getY(),
+                    original.getZ(),
+                    original.getItems(),
+                    original.isPlaced()
+            );
+
+            // Броня.
             for (int i = 0; i < 4; i++) {
-                grave.setItem(36 + i, inventory.getItem(i));
+                updated.setItem(36 + i, inventory.getItem(i));
             }
 
-            // Сохраняем предмет второй руки.
-            grave.setItem(40, inventory.getItem(8));
+            // Вторая рука.
+            updated.setItem(40, inventory.getItem(8));
 
-            // Сохраняем основной инвентарь.
+            // Основной инвентарь.
             for (int i = 0; i < 27; i++) {
-                grave.setItem(i, inventory.getItem(9 + i));
+                updated.setItem(i, inventory.getItem(9 + i));
             }
 
-            // Сохраняем хотбар.
+            // Быстрая панель.
             for (int i = 0; i < 9; i++) {
-                grave.setItem(27 + i, inventory.getItem(36 + i));
+                updated.setItem(27 + i, inventory.getItem(36 + i));
             }
 
-            // Сначала сохраняем содержимое.
-            manager.updateGrave(grave);
+            // Сначала сохраняем копию.
+            // GraveManager заменит запись только после успешной записи.
+            manager.updateGrave(updated);
 
-            // Только после успешного сохранения удаляем пустое надгробие.
-            if (grave.isEmpty()) {
-                removeEmptyGrave(grave);
+            // Удаляем пустую могилу только после сохранения.
+            if (updated.isEmpty()) {
+                removeEmptyGrave(updated);
+            } else {
+                manager.unlockGrave(
+                        holder.getGraveId(),
+                        player.getUniqueId()
+                );
             }
 
         } catch (Exception exception) {
@@ -115,64 +139,74 @@ public final class GraveInventoryListener implements Listener {
                     "Не удалось сохранить содержимое надгробия "
                             + holder.getGraveId()
             );
+
             exception.printStackTrace();
 
-        } finally {
-            // Освобождаем надгробие после закрытия интерфейса.
-            manager.unlockGrave(
-                    holder.getGraveId(),
-                    event.getPlayer().getUniqueId()
-            );
+            // Не освобождаем блокировку.
+            // Пока игрок в сети, пробуем снова открыть тот же интерфейс.
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (player.isOnline()) {
+                    player.openInventory(inventory);
+                    player.sendMessage(
+                            "§cНе удалось сохранить могилу. "
+                                    + "Интерфейс оставлен открытым. "
+                                    + "Попробуй закрыть его позже."
+                    );
+                } else {
+                    manager.unlockGrave(
+                            holder.getGraveId(),
+                            player.getUniqueId()
+                    );
+                }
+            });
         }
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-
         Player player = event.getPlayer();
 
-        // Закрытие интерфейса вызывает InventoryCloseEvent,
-        // в котором сохраняются предметы и снимается блокировка.
         if (player.getOpenInventory().getTopInventory()
                 .getHolder() instanceof GraveInventoryHolder) {
             player.closeInventory();
         }
 
-        // Дополнительная очистка блокировок игрока.
         plugin.getGraveManager().unlockAllForPlayer(
                 player.getUniqueId()
         );
     }
 
     private void removeEmptyGrave(GraveRecord grave) {
+        // Сначала удаляем запись из постоянного хранилища.
+        // Если запись не удалится, физическое надгробие останется.
+        plugin.getGraveManager().removeGrave(grave.getGraveId());
 
         World world = Bukkit.getWorld(grave.getWorldId());
 
-        if (world != null && grave.isPlaced()) {
-
-            Location location = new Location(
-                    world,
-                    grave.getX(),
-                    grave.getY(),
-                    grave.getZ()
-            );
-
-            plugin.getNameDisplay().remove(grave, location);
-
-            Block base = location.getBlock();
-
-            if (base.getType() == Material.MOSSY_STONE_BRICK_WALL) {
-                base.setType(Material.AIR, false);
-            }
-
-            Block top = base.getRelative(0, 1, 0);
-
-            if (top.getType() == Material.MOSS_CARPET) {
-                top.setType(Material.AIR, false);
-            }
+        if (world == null || !grave.isPlaced()) {
+            return;
         }
 
-        plugin.getGraveManager().removeGrave(grave.getGraveId());
+        Location location = new Location(
+                world,
+                grave.getX(),
+                grave.getY(),
+                grave.getZ()
+        );
+
+        plugin.getNameDisplay().remove(grave, location);
+
+        Block base = location.getBlock();
+
+        if (base.getType() == Material.MOSSY_STONE_BRICK_WALL) {
+            base.setType(Material.AIR, false);
+        }
+
+        Block top = base.getRelative(0, 1, 0);
+
+        if (top.getType() == Material.MOSS_CARPET) {
+            top.setType(Material.AIR, false);
+        }
     }
 
     private boolean isDecorativeSlot(int slot) {
