@@ -9,7 +9,7 @@ public final class OurWorldMining extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        placedBlockStorage = new PlacedBlockStorage(getDataFolder());
+        placedBlockStorage = new PlacedBlockStorage(this);
 
         getServer().getPluginManager().registerEvents(
                 new PlacedBlockListener(placedBlockStorage),
@@ -40,10 +40,10 @@ public final class OurWorldMining extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        getLogger().info("OurWorldMining disabled!");
-    }
+        if (placedBlockStorage != null) {
+            placedBlockStorage.saveNow();
+        }
 
-    public PlacedBlockStorage getPlacedBlockStorage() {
-        return placedBlockStorage;
+        getLogger().info("OurWorldMining disabled!");
     }
 }
