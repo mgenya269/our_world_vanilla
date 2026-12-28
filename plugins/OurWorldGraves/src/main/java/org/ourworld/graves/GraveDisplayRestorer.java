@@ -3,8 +3,9 @@ package org.ourworld.graves;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.scheduler.BukkitRunnable;
 
-public final class GraveDisplayRestorer implements Runnable {
+public final class GraveDisplayRestorer extends BukkitRunnable {
 
     private final OurWorldGraves plugin;
 
@@ -45,6 +46,8 @@ public final class GraveDisplayRestorer implements Runnable {
                         "Не удалось восстановить надпись могилы "
                                 + grave.getGraveId()
                 );
+
+                exception.printStackTrace();
             }
         }
 
