@@ -9,6 +9,7 @@ public final class OurWorldGraves extends JavaPlugin {
     private GraveManager graveManager;
     private GraveBuildTracker buildTracker;
     private GravePlacementManager placementManager;
+    private GraveNameDisplay nameDisplay;
 
     @Override
     public void onEnable() {
@@ -18,12 +19,14 @@ public final class OurWorldGraves extends JavaPlugin {
             saveDefaultConfig();
 
             graveManager = new GraveManager(this);
-
             buildTracker = new GraveBuildTracker(this);
+
+            nameDisplay = new GraveNameDisplay(this);
 
             placementManager = new GravePlacementManager(
                     this,
-                    buildTracker
+                    buildTracker,
+                    nameDisplay
             );
 
             getServer().getPluginManager().registerEvents(
@@ -36,8 +39,6 @@ public final class OurWorldGraves extends JavaPlugin {
                     this
             );
 
-            // Первая попытка через минуту,
-            // последующие — каждые пять минут.
             new GraveRetryTask(this).runTaskTimer(
                     this,
                     20L * 60,
@@ -84,5 +85,9 @@ public final class OurWorldGraves extends JavaPlugin {
 
     public GravePlacementManager getPlacementManager() {
         return placementManager;
+    }
+
+    public GraveNameDisplay getNameDisplay() {
+        return nameDisplay;
     }
 }
