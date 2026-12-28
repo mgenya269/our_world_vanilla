@@ -1,4 +1,5 @@
 
+
 package org.ourworld.graves;
 
 import org.bukkit.Bukkit;
@@ -9,6 +10,7 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -21,12 +23,14 @@ import java.util.UUID;
 
 public final class GraveInventoryListener implements Listener {
 
+    private static final long AUTOSAVE_INTERVAL = 40L;
+
     private final OurWorldGraves plugin;
 
     private final Map<UUID, GraveRecord> pendingSaves = new HashMap<>();
     private final Map<UUID, UUID> pendingPlayers = new HashMap<>();
     private final Map<UUID, Integer> retryTasks = new HashMap<>();
-    private final Map<UUID, Integer> snapshotTasks = new HashMap<>();
+    private final Map<UUID, Integer> autosaveTasks = new HashMap<>();
 
     public GraveInventoryListener(OurWorldGraves plugin) {
         this.plugin = plugin;
@@ -43,7 +47,7 @@ public final class GraveInventoryListener implements Listener {
         int rawSlot = event.getRawSlot();
 
         if (event.getClick().isCreativeAction()
-                || event.getAction().name().equals("COLLECT_TO_CURSOR")) {
+                || event.getAction() == InventoryAction.COLLECT_TO_CURSOR) {
             event.setCancelled(true);
             return;
         }
@@ -55,8 +59,10 @@ public final class GraveInventoryListener implements Listener {
         }
 
         if (!event.isCancelled() && rawSlot != -999) {
-            scheduleSnapshot(holder.getGraveId(),
-                    (Player) event.getWhoClicked(), top);
+            startAutosave(
+                    holder.getGraveId(),
+                    (Player) event.getWhoClicked()
+            );
         }
     }
 
@@ -77,24 +83,23 @@ public final class GraveInventoryListener implements Listener {
         }
 
         if (!event.isCancelled()) {
-            scheduleSnapshot(holder.getGraveId(),
-                    (Player) event.getWhoClicked(), top);
+            startAutosave(
+                    holder.getGraveId(),
+                    (Player) event.getWhoClicked()
+            );
         }
     }
 
-    private void scheduleSnapshot(
-            UUID graveId,
-            Player player,
-            Inventory inventory
-    ) {
-        cancelSnapshotTask(graveId);
+    private void startAutosave(UUID graveId, Player player) {
+        if (autosaveTasks.containsKey(graveId)) {
+            return;
+        }
 
-        int taskId = Bukkit.getScheduler().runTaskLater(
+        int taskId = Bukkit.getScheduler().runTaskTimer(
                 plugin,
                 () -> {
-                    snapshotTasks.remove(graveId);
-
                     if (!player.isOnline()) {
+                        cancelAutosave(graveId);
                         return;
                     }
 
@@ -102,8 +107,9 @@ public final class GraveInventoryListener implements Listener {
                             player.getOpenInventory().getTopInventory();
 
                     if (!(currentTop.getHolder()
-                            instanceof GraveInventoryHolder currentHolder)
-                            || !currentHolder.getGraveId().equals(graveId)) {
+                            instanceof GraveInventoryHolder holder)
+                            || !holder.getGraveId().equals(graveId)) {
+                        cancelAutosave(graveId);
                         return;
                     }
 
@@ -114,10 +120,11 @@ public final class GraveInventoryListener implements Listener {
                             false
                     );
                 },
-                1L
+                AUTOSAVE_INTERVAL,
+                AUTOSAVE_INTERVAL
         ).getTaskId();
 
-        snapshotTasks.put(graveId, taskId);
+        autosaveTasks.put(graveId, taskId);
     }
 
     @EventHandler
@@ -132,7 +139,7 @@ public final class GraveInventoryListener implements Listener {
         Player player = (Player) event.getPlayer();
         UUID graveId = holder.getGraveId();
 
-        cancelSnapshotTask(graveId);
+        cancelAutosave(graveId);
 
         saveSnapshot(
                 graveId,
@@ -148,10 +155,12 @@ public final class GraveInventoryListener implements Listener {
         Inventory top = player.getOpenInventory().getTopInventory();
 
         if (top.getHolder() instanceof GraveInventoryHolder holder) {
-            cancelSnapshotTask(holder.getGraveId());
+            UUID graveId = holder.getGraveId();
+
+            cancelAutosave(graveId);
 
             saveSnapshot(
-                    holder.getGraveId(),
+                    graveId,
                     player.getUniqueId(),
                     top,
                     true
@@ -277,11 +286,6 @@ public final class GraveInventoryListener implements Listener {
                 manager.unlockGrave(graveId, playerId);
             }
 
-            plugin.getLogger().info(
-                    "Содержимое могилы " + graveId
-                            + " успешно сохранено."
-            );
-
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "Не удалось сохранить могилу " + graveId
@@ -323,8 +327,8 @@ public final class GraveInventoryListener implements Listener {
         }
     }
 
-    private void cancelSnapshotTask(UUID graveId) {
-        Integer taskId = snapshotTasks.remove(graveId);
+    private void cancelAutosave(UUID graveId) {
+        Integer taskId = autosaveTasks.remove(graveId);
 
         if (taskId != null) {
             Bukkit.getScheduler().cancelTask(taskId);
