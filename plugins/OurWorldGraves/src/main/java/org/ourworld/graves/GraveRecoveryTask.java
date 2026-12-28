@@ -1,4 +1,3 @@
-
 package org.ourworld.graves;
 
 import org.bukkit.Bukkit;
@@ -28,15 +27,12 @@ public final class GraveRecoveryTask extends BukkitRunnable {
             plugin.getLogger().severe(
                     "Не удалось прочитать журнал восстановления могил."
             );
+
             exception.printStackTrace();
             return;
         }
 
-        if (pending.isEmpty()) {
-            cancel();
-            return;
-        }
-
+        // Не отменяем задачу: новые записи могут появиться позже.
         for (GraveRecord grave : pending) {
             try {
                 recover(grave);
@@ -46,6 +42,7 @@ public final class GraveRecoveryTask extends BukkitRunnable {
                                 + grave.getGraveId()
                                 + ". Повторим позже."
                 );
+
                 exception.printStackTrace();
             }
         }
@@ -55,20 +52,15 @@ public final class GraveRecoveryTask extends BukkitRunnable {
         GraveManager manager = plugin.getGraveManager();
 
         if (grave.isEmpty()) {
-            // Сначала убираем физическое надгробие.
             if (!removePhysicalGrave(grave)) {
-                // Мир или чанк пока недоступен.
-                // Журнал оставляем до следующей попытки.
                 return;
             }
 
-            // Удаляем запись из основной базы.
             if (manager.getGrave(grave.getGraveId()) != null) {
                 manager.removeGrave(grave.getGraveId());
             }
 
         } else {
-            // Восстанавливаем содержимое основной базы.
             if (manager.getGrave(grave.getGraveId()) == null) {
                 manager.addGrave(grave);
             } else {
@@ -76,7 +68,6 @@ public final class GraveRecoveryTask extends BukkitRunnable {
             }
         }
 
-        // Журнал удаляется только после завершения восстановления.
         plugin.getRecoveryStorage().removePending(
                 grave.getGraveId()
         );
@@ -101,7 +92,6 @@ public final class GraveRecoveryTask extends BukkitRunnable {
         int chunkX = grave.getX() >> 4;
         int chunkZ = grave.getZ() >> 4;
 
-        // Не загружаем чанк принудительно.
         if (!world.isChunkLoaded(chunkX, chunkZ)) {
             return false;
         }
