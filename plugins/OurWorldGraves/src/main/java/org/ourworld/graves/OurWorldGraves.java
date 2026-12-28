@@ -1,3 +1,4 @@
+
 package org.ourworld.graves;
 
 import org.bukkit.plugin.java.JavaPlugin;
@@ -10,6 +11,7 @@ public final class OurWorldGraves extends JavaPlugin {
     private GraveBuildTracker buildTracker;
     private GravePlacementManager placementManager;
     private GraveNameDisplay nameDisplay;
+    private GraveRecoveryStorage recoveryStorage;
 
     @Override
     public void onEnable() {
@@ -19,6 +21,8 @@ public final class OurWorldGraves extends JavaPlugin {
             saveDefaultConfig();
 
             graveManager = new GraveManager(this);
+            recoveryStorage = new GraveRecoveryStorage(this);
+
             buildTracker = new GraveBuildTracker(this);
             nameDisplay = new GraveNameDisplay(this);
 
@@ -38,25 +42,21 @@ public final class OurWorldGraves extends JavaPlugin {
                     this
             );
 
-            // Обработчик открытия могил.
             getServer().getPluginManager().registerEvents(
                     new GraveInteractionListener(this),
                     this
             );
 
-            // Обработчик инвентаря могил.
             getServer().getPluginManager().registerEvents(
                     new GraveInventoryListener(this),
                     this
             );
 
-            // Восстановление надписей после загрузки мира.
             new GraveDisplayRestorer(this).runTaskLater(
                     this,
                     20L
             );
 
-            // Повторный поиск места для неразмещённых могил.
             new GraveRetryTask(this).runTaskTimer(
                     this,
                     20L * 60,
@@ -107,5 +107,9 @@ public final class OurWorldGraves extends JavaPlugin {
 
     public GraveNameDisplay getNameDisplay() {
         return nameDisplay;
+    }
+
+    public GraveRecoveryStorage getRecoveryStorage() {
+        return recoveryStorage;
     }
 }
