@@ -1,3 +1,4 @@
+
 package org.ourworld.graves;
 
 import org.bukkit.Material;
@@ -30,7 +31,7 @@ public final class GraveInventoryManager {
 
         ItemStack[] items = grave.getItems();
 
-        // Броня: шлем, нагрудник, поножи, ботинки.
+        // Броня.
         for (int i = 0; i < 4; i++) {
             inventory.setItem(i, items[36 + i]);
         }
@@ -38,22 +39,27 @@ public final class GraveInventoryManager {
         // Центральная декоративная область.
         inventory.setItem(4, createGraveIcon(grave));
 
+        // Заполняем остальные декоративные слоты.
+        ItemStack filler = createFiller();
+
+        for (int i = 5; i <= 7; i++) {
+            inventory.setItem(i, filler);
+        }
+
         // Вторая рука.
         inventory.setItem(8, items[40]);
 
-        // Основной инвентарь: 27 слотов.
+        // Основной инвентарь.
         for (int i = 0; i < 27; i++) {
             inventory.setItem(9 + i, items[i]);
         }
 
-        // Быстрая панель: 9 слотов.
+        // Быстрая панель.
         for (int i = 0; i < 9; i++) {
             inventory.setItem(36 + i, items[27 + i]);
         }
 
-        // Декоративная нижняя полоса.
-        ItemStack filler = createFiller();
-
+        // Нижняя декоративная полоса.
         for (int i = 45; i < 54; i++) {
             inventory.setItem(i, filler);
         }
