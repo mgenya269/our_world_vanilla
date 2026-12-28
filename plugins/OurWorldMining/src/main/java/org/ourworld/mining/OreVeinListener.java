@@ -50,8 +50,6 @@ public final class OreVeinListener implements Listener {
             return;
         }
 
-        // Не запускаем массовую добычу, если инструмент
-        // не способен добыть стартовую руду по ванильным правилам.
         if (start.getBlockData().requiresCorrectToolForDrops()
                 && start.getDrops(tool, player).isEmpty()) {
             return;
@@ -74,9 +72,15 @@ public final class OreVeinListener implements Listener {
                     continue;
                 }
 
-                // Player.breakBlock вызывает обычное событие
-                // и учитывает дроп, зачарования и прочность.
-                player.breakBlock(block);
+                if (!isPickaxe(
+                        player.getInventory().getItemInMainHand().getType()
+                )) {
+                    break;
+                }
+
+                if (!player.breakBlock(block)) {
+                    break;
+                }
             }
         } finally {
             processing.remove(playerId);
@@ -109,8 +113,6 @@ public final class OreVeinListener implements Listener {
                 continue;
             }
 
-            // Искусственные блоки не участвуют в жиле
-            // и не соединяют её части.
             if (storage.isPlayerPlaced(current)) {
                 continue;
             }
@@ -119,7 +121,6 @@ public final class OreVeinListener implements Listener {
 
             World world = current.getWorld();
 
-            // Только шесть соседних сторон, без диагоналей.
             addIfChunkLoaded(queue, world,
                     current.getX() + 1,
                     current.getY(),
