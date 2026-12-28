@@ -1,3 +1,4 @@
+
 package org.ourworld.graves;
 
 import org.bukkit.configuration.ConfigurationSection;
@@ -6,6 +7,9 @@ import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -50,7 +54,6 @@ public final class GraveStorage {
         config.set(path + ".z", grave.getZ());
 
         config.set(path + ".placed", grave.isPlaced());
-
         config.set(path + ".items", null);
 
         ItemStack[] items = grave.getItems();
@@ -61,12 +64,23 @@ public final class GraveStorage {
             }
         }
 
-        saveFile();
+        try {
+            saveFile();
+        } catch (RuntimeException exception) {
+            reloadFromDisk();
+            throw exception;
+        }
     }
 
     public synchronized void deleteGrave(UUID graveId) {
         config.set("graves." + graveId, null);
-        saveFile();
+
+        try {
+            saveFile();
+        } catch (RuntimeException exception) {
+            reloadFromDisk();
+            throw exception;
+        }
     }
 
     public synchronized List<GraveRecord> loadGraves() {
@@ -142,22 +156,53 @@ public final class GraveStorage {
                 ));
 
             } catch (Exception exception) {
-                // Повреждённую запись пропускаем,
-                // не удаляя остальные могилы.
+                // Повреждённую запись не удаляем.
+                // Остальные могилы продолжают загружаться.
             }
         }
 
         return result;
     }
 
+    private void reloadFromDisk() {
+        config = YamlConfiguration.loadConfiguration(file);
+    }
+
     private void saveFile() {
+        File temporaryFile = new File(
+                file.getParentFile(),
+                file.getName() + ".tmp"
+        );
+
         try {
-            config.save(file);
+            config.save(temporaryFile);
+
+            try {
+                Files.move(
+                        temporaryFile.toPath(),
+                        file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE
+                );
+            } catch (AtomicMoveNotSupportedException exception) {
+                Files.move(
+                        temporaryFile.toPath(),
+                        file.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING
+                );
+            }
+
         } catch (IOException exception) {
             throw new IllegalStateException(
-                    "Не удалось сохранить graves.yml",
+                    "Не удалось безопасно сохранить graves.yml",
                     exception
             );
+        } finally {
+            try {
+                Files.deleteIfExists(temporaryFile.toPath());
+            } catch (IOException ignored) {
+                // Временный файл не влияет на основной файл могил.
+            }
         }
     }
 }
