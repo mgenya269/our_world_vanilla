@@ -9,10 +9,10 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 
 import java.util.HashMap;
@@ -23,14 +23,10 @@ public final class GraveInventoryListener implements Listener {
 
     private final OurWorldGraves plugin;
 
-    private final Map<UUID, GraveRecord> pendingSaves =
-            new HashMap<>();
-
-    private final Map<UUID, UUID> pendingPlayers =
-            new HashMap<>();
-
-    private final Map<UUID, Integer> retryTasks =
-            new HashMap<>();
+    private final Map<UUID, GraveRecord> pendingSaves = new HashMap<>();
+    private final Map<UUID, UUID> pendingPlayers = new HashMap<>();
+    private final Map<UUID, Integer> retryTasks = new HashMap<>();
+    private final Map<UUID, Integer> snapshotTasks = new HashMap<>();
 
     public GraveInventoryListener(OurWorldGraves plugin) {
         this.plugin = plugin;
@@ -40,23 +36,27 @@ public final class GraveInventoryListener implements Listener {
     public void onInventoryClick(InventoryClickEvent event) {
         Inventory top = event.getView().getTopInventory();
 
-        if (!(top.getHolder() instanceof GraveInventoryHolder)) {
+        if (!(top.getHolder() instanceof GraveInventoryHolder holder)) {
             return;
         }
 
-        int slot = event.getRawSlot();
+        int rawSlot = event.getRawSlot();
 
-        if (event.getAction() == InventoryAction.COLLECT_TO_CURSOR
-                || event.getClick().isShiftClick()
-                || event.getClick().isKeyboardClick()
-                || event.getClick().isCreativeAction()) {
+        if (event.getClick().isCreativeAction()
+                || event.getAction().name().equals("COLLECT_TO_CURSOR")) {
             event.setCancelled(true);
             return;
         }
 
-        if (slot >= 0 && slot < top.getSize()
-                && isDecorativeSlot(slot)) {
+        if (rawSlot >= 0 && rawSlot < top.getSize()
+                && isDecorativeSlot(rawSlot)) {
             event.setCancelled(true);
+            return;
+        }
+
+        if (!event.isCancelled() && rawSlot != -999) {
+            scheduleSnapshot(holder.getGraveId(),
+                    (Player) event.getWhoClicked(), top);
         }
     }
 
@@ -64,16 +64,60 @@ public final class GraveInventoryListener implements Listener {
     public void onInventoryDrag(InventoryDragEvent event) {
         Inventory top = event.getView().getTopInventory();
 
-        if (!(top.getHolder() instanceof GraveInventoryHolder)) {
+        if (!(top.getHolder() instanceof GraveInventoryHolder holder)) {
             return;
         }
 
         for (int slot : event.getRawSlots()) {
-            if (slot < top.getSize() && isDecorativeSlot(slot)) {
+            if (slot >= 0 && slot < top.getSize()
+                    && isDecorativeSlot(slot)) {
                 event.setCancelled(true);
                 return;
             }
         }
+
+        if (!event.isCancelled()) {
+            scheduleSnapshot(holder.getGraveId(),
+                    (Player) event.getWhoClicked(), top);
+        }
+    }
+
+    private void scheduleSnapshot(
+            UUID graveId,
+            Player player,
+            Inventory inventory
+    ) {
+        cancelSnapshotTask(graveId);
+
+        int taskId = Bukkit.getScheduler().runTaskLater(
+                plugin,
+                () -> {
+                    snapshotTasks.remove(graveId);
+
+                    if (!player.isOnline()) {
+                        return;
+                    }
+
+                    Inventory currentTop =
+                            player.getOpenInventory().getTopInventory();
+
+                    if (!(currentTop.getHolder()
+                            instanceof GraveInventoryHolder currentHolder)
+                            || !currentHolder.getGraveId().equals(graveId)) {
+                        return;
+                    }
+
+                    saveSnapshot(
+                            graveId,
+                            player.getUniqueId(),
+                            currentTop,
+                            false
+                    );
+                },
+                1L
+        ).getTaskId();
+
+        snapshotTasks.put(graveId, taskId);
     }
 
     @EventHandler
@@ -86,26 +130,69 @@ public final class GraveInventoryListener implements Listener {
         }
 
         Player player = (Player) event.getPlayer();
-        UUID playerId = player.getUniqueId();
         UUID graveId = holder.getGraveId();
 
-        GraveManager manager = plugin.getGraveManager();
+        cancelSnapshotTask(graveId);
 
+        saveSnapshot(
+                graveId,
+                player.getUniqueId(),
+                inventory,
+                true
+        );
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        Inventory top = player.getOpenInventory().getTopInventory();
+
+        if (top.getHolder() instanceof GraveInventoryHolder holder) {
+            cancelSnapshotTask(holder.getGraveId());
+
+            saveSnapshot(
+                    holder.getGraveId(),
+                    player.getUniqueId(),
+                    top,
+                    true
+            );
+            return;
+        }
+
+        if (!hasPendingSaveFor(player.getUniqueId())) {
+            plugin.getGraveManager()
+                    .unlockAllForPlayer(player.getUniqueId());
+        }
+    }
+
+    private void saveSnapshot(
+            UUID graveId,
+            UUID playerId,
+            Inventory inventory,
+            boolean unlockWhenSaved
+    ) {
+        GraveManager manager = plugin.getGraveManager();
         GraveRecord original = manager.getGrave(graveId);
 
         if (original == null) {
+            plugin.getLogger().severe(
+                    "Не найдена запись могилы " + graveId
+                            + " при сохранении интерфейса."
+            );
+
             manager.unlockGrave(graveId, playerId);
             return;
         }
 
         try {
-            GraveRecord updated = createUpdatedRecord(
-                    original,
-                    inventory
-            );
+            GraveRecord updated =
+                    createUpdatedRecord(original, inventory);
 
             pendingSaves.put(graveId, updated);
-            pendingPlayers.put(graveId, playerId);
+
+            if (unlockWhenSaved) {
+                pendingPlayers.put(graveId, playerId);
+            }
 
             saveOrRetry(graveId);
 
@@ -136,20 +223,16 @@ public final class GraveInventoryListener implements Listener {
                 original.isPlaced()
         );
 
-        // Броня.
         for (int i = 0; i < 4; i++) {
             updated.setItem(36 + i, inventory.getItem(i));
         }
 
-        // Вторая рука.
         updated.setItem(40, inventory.getItem(8));
 
-        // Основной инвентарь.
         for (int i = 0; i < 27; i++) {
             updated.setItem(i, inventory.getItem(9 + i));
         }
 
-        // Быстрая панель.
         for (int i = 0; i < 9; i++) {
             updated.setItem(27 + i, inventory.getItem(36 + i));
         }
@@ -165,10 +248,8 @@ public final class GraveInventoryListener implements Listener {
         }
 
         try {
-            // Сначала сохраняем аварийную копию.
             plugin.getRecoveryStorage().savePending(grave);
 
-            // Затем обновляем основную базу.
             GraveManager manager = plugin.getGraveManager();
 
             if (grave.isEmpty()) {
@@ -177,14 +258,14 @@ public final class GraveInventoryListener implements Listener {
                 }
 
                 removePhysicalGrave(grave);
+
             } else if (manager.getGrave(graveId) != null) {
                 manager.updateGrave(grave);
+
             } else {
                 manager.addGrave(grave);
             }
 
-            // Удаляем запись журнала только после
-            // успешного обновления основной базы.
             plugin.getRecoveryStorage().removePending(graveId);
 
             pendingSaves.remove(graveId);
@@ -208,7 +289,6 @@ public final class GraveInventoryListener implements Listener {
             );
 
             exception.printStackTrace();
-
             scheduleRetry(graveId);
         }
     }
@@ -243,6 +323,18 @@ public final class GraveInventoryListener implements Listener {
         }
     }
 
+    private void cancelSnapshotTask(UUID graveId) {
+        Integer taskId = snapshotTasks.remove(graveId);
+
+        if (taskId != null) {
+            Bukkit.getScheduler().cancelTask(taskId);
+        }
+    }
+
+    private boolean hasPendingSaveFor(UUID playerId) {
+        return pendingPlayers.containsValue(playerId);
+    }
+
     private void removePhysicalGrave(GraveRecord grave) {
         if (!grave.isPlaced() || grave.getWorldId() == null) {
             return;
@@ -260,6 +352,13 @@ public final class GraveInventoryListener implements Listener {
                 grave.getY(),
                 grave.getZ()
         );
+
+        if (!world.isChunkLoaded(
+                location.getBlockX() >> 4,
+                location.getBlockZ() >> 4
+        )) {
+            return;
+        }
 
         plugin.getNameDisplay().remove(grave, location);
 
