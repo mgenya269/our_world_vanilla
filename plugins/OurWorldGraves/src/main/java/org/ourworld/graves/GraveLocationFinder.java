@@ -18,7 +18,6 @@ public final class GraveLocationFinder {
             GraveBuildTracker tracker
     ) {
         World world = origin.getWorld();
-
         if (world == null) {
             return null;
         }
@@ -27,16 +26,13 @@ public final class GraveLocationFinder {
         int centerY = origin.getBlockY();
         int centerZ = origin.getBlockZ();
 
-        // Сначала ищем на изменённых игроками участках.
         Location result = search(
                 world, centerX, centerY, centerZ, tracker, true
         );
-
         if (result != null) {
             return result;
         }
 
-        // Затем проверяем естественный ландшафт.
         return search(
                 world, centerX, centerY, centerZ, tracker, false
         );
@@ -54,7 +50,6 @@ public final class GraveLocationFinder {
                 world.getMinHeight() + 1,
                 centerY - VERTICAL_RANGE
         );
-
         int maxY = Math.min(
                 world.getMaxHeight() - 3,
                 centerY + VERTICAL_RANGE
@@ -63,37 +58,24 @@ public final class GraveLocationFinder {
         for (int radius = 0; radius <= MAX_RADIUS; radius++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dz = -radius; dz <= radius; dz++) {
-
-                    // Проверяем только текущую границу радиуса.
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
                         continue;
                     }
-
-                    if (dx * dx + dz * dz
-                            > MAX_RADIUS * MAX_RADIUS) {
+                    if (dx * dx + dz * dz > MAX_RADIUS * MAX_RADIUS) {
                         continue;
                     }
 
                     int x = centerX + dx;
                     int z = centerZ + dz;
-
-                    int chunkX = x >> 4;
-                    int chunkZ = z >> 4;
-
-                    // Не загружаем и не генерируем новые чанки.
-                    if (!world.isChunkLoaded(chunkX, chunkZ)) {
+                    if (!world.isChunkLoaded(x >> 4, z >> 4)) {
                         continue;
                     }
 
                     Location candidate = new Location(world, x, 0, z);
-
-                    boolean modified = tracker.isModified(candidate);
-
-                    if (modifiedOnly != modified) {
+                    if (tracker.isModified(candidate) != modifiedOnly) {
                         continue;
                     }
 
-                    // Проверяем высоту сверху вниз.
                     for (int y = maxY; y >= minY; y--) {
                         if (isSafe(world, x, y, z)) {
                             return new Location(world, x, y, z);
@@ -102,42 +84,30 @@ public final class GraveLocationFinder {
                 }
             }
         }
-
         return null;
     }
 
-    private static boolean isSafe(
-            World world,
-            int x,
-            int y,
-            int z
-    ) {
+    private static boolean isSafe(World world, int x, int y, int z) {
         Block support = world.getBlockAt(x, y - 1, z);
         Block base = world.getBlockAt(x, y, z);
         Block above = world.getBlockAt(x, y + 1, z);
 
-        if (!support.getType().isSolid()) {
+        if (!support.getType().isSolid()
+                || isDangerous(support.getType())) {
             return false;
         }
 
-        if (isDangerous(support.getType())) {
+        // Разрешаем ставить надгробие только в двух настоящих
+        // воздушных блоках. Трава, цветы, снег и растения не заменяются.
+        if (base.getType() != Material.AIR
+                || above.getType() != Material.AIR) {
             return false;
         }
 
-        if (!base.isPassable() || !above.isPassable()) {
-            return false;
-        }
-
-        if (base.isLiquid() || above.isLiquid()) {
-            return false;
-        }
-
-        if (isDangerous(base.getType())
-                || isDangerous(above.getType())) {
-            return false;
-        }
-
-        return true;
+        return !base.isLiquid()
+                && !above.isLiquid()
+                && !isDangerous(base.getType())
+                && !isDangerous(above.getType());
     }
 
     private static boolean isDangerous(Material material) {
@@ -153,7 +123,6 @@ public final class GraveLocationFinder {
                  SWEET_BERRY_BUSH,
                  WITHER_ROSE,
                  POINTED_DRIPSTONE -> true;
-
             default -> false;
         };
     }

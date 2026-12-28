@@ -26,21 +26,14 @@ public final class GravePlacementManager {
             return false;
         }
 
-        World world = plugin.getServer().getWorld(
-                grave.getWorldId()
-        );
-
+        World world = plugin.getServer().getWorld(grave.getWorldId());
         if (world == null) {
             return false;
         }
 
         Location origin = new Location(
-                world,
-                grave.getX(),
-                grave.getY(),
-                grave.getZ()
+                world, grave.getX(), grave.getY(), grave.getZ()
         );
-
         Location location =
                 GraveLocationFinder.findSafeLocation(origin, tracker);
 
@@ -48,47 +41,54 @@ public final class GravePlacementManager {
             return false;
         }
 
+        // Не ставим второе надгробие поверх координат существующей могилы.
+        for (GraveRecord other : plugin.getGraveManager().getAllGraves()) {
+            if (other.getGraveId().equals(grave.getGraveId())
+                    || !other.isPlaced()
+                    || !world.getUID().equals(other.getWorldId())) {
+                continue;
+            }
+            if (other.getX() == location.getBlockX()
+                    && other.getY() == location.getBlockY()
+                    && other.getZ() == location.getBlockZ()) {
+                return false;
+            }
+        }
+
         Block base = location.getBlock();
         Block top = base.getRelative(0, 1, 0);
 
-        if (!base.isPassable() || !top.isPassable()) {
+        // Повторная проверка непосредственно перед изменением мира.
+        if (base.getType() != Material.AIR
+                || top.getType() != Material.AIR) {
             return false;
         }
 
-        // Создаём каменную основу.
         base.setType(Material.MOSSY_STONE_BRICK_WALL, false);
-
-        // Добавляем мох сверху.
         top.setType(Material.MOSS_CARPET, false);
 
         grave.setLocation(
-                world.getUID(),
-                world.getName(),
-                location.getBlockX(),
-                location.getBlockY(),
+                world.getUID(), world.getName(),
+                location.getBlockX(), location.getBlockY(),
                 location.getBlockZ()
         );
 
         try {
-            // Сначала сохраняем координаты могилы.
             plugin.getGraveManager().updateGrave(grave);
-
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "Не удалось сохранить размещение могилы "
                             + grave.getGraveId()
             );
-
             exception.printStackTrace();
 
-            base.setType(Material.AIR, false);
+            // Оба исходных блока были AIR, поэтому откат безопасен.
             top.setType(Material.AIR, false);
-
+            base.setType(Material.AIR, false);
             grave.setUnplaced();
             return false;
         }
 
-        // После сохранения создаём надпись с ником.
         try {
             nameDisplay.create(grave, location);
         } catch (Exception exception) {
@@ -96,7 +96,6 @@ public final class GravePlacementManager {
                     "Не удалось создать надпись могилы "
                             + grave.getGraveId()
             );
-
             exception.printStackTrace();
         }
 
