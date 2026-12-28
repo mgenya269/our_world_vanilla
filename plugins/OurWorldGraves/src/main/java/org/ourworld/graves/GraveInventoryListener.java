@@ -6,12 +6,14 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 
 public final class GraveInventoryListener implements Listener {
@@ -73,41 +75,73 @@ public final class GraveInventoryListener implements Listener {
             return;
         }
 
-        GraveRecord grave = plugin.getGraveManager()
-                .getGrave(holder.getGraveId());
-
-        if (grave == null) {
-            return;
-        }
-
-        for (int i = 0; i < 4; i++) {
-            grave.setItem(36 + i, inventory.getItem(i));
-        }
-
-        grave.setItem(40, inventory.getItem(8));
-
-        for (int i = 0; i < 27; i++) {
-            grave.setItem(i, inventory.getItem(9 + i));
-        }
-
-        for (int i = 0; i < 9; i++) {
-            grave.setItem(27 + i, inventory.getItem(36 + i));
-        }
+        GraveManager manager = plugin.getGraveManager();
 
         try {
-            plugin.getGraveManager().updateGrave(grave);
+            GraveRecord grave = manager.getGrave(holder.getGraveId());
 
+            if (grave == null) {
+                return;
+            }
+
+            // Сохраняем броню.
+            for (int i = 0; i < 4; i++) {
+                grave.setItem(36 + i, inventory.getItem(i));
+            }
+
+            // Сохраняем предмет второй руки.
+            grave.setItem(40, inventory.getItem(8));
+
+            // Сохраняем основной инвентарь.
+            for (int i = 0; i < 27; i++) {
+                grave.setItem(i, inventory.getItem(9 + i));
+            }
+
+            // Сохраняем хотбар.
+            for (int i = 0; i < 9; i++) {
+                grave.setItem(27 + i, inventory.getItem(36 + i));
+            }
+
+            // Сначала сохраняем содержимое.
+            manager.updateGrave(grave);
+
+            // Только после успешного сохранения удаляем пустое надгробие.
             if (grave.isEmpty()) {
                 removeEmptyGrave(grave);
             }
 
         } catch (Exception exception) {
             plugin.getLogger().severe(
-                    "Не удалось сохранить содержимое могилы "
-                            + grave.getGraveId()
+                    "Не удалось сохранить содержимое надгробия "
+                            + holder.getGraveId()
             );
             exception.printStackTrace();
+
+        } finally {
+            // Освобождаем надгробие после закрытия интерфейса.
+            manager.unlockGrave(
+                    holder.getGraveId(),
+                    event.getPlayer().getUniqueId()
+            );
         }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+
+        Player player = event.getPlayer();
+
+        // Закрытие интерфейса вызывает InventoryCloseEvent,
+        // в котором сохраняются предметы и снимается блокировка.
+        if (player.getOpenInventory().getTopInventory()
+                .getHolder() instanceof GraveInventoryHolder) {
+            player.closeInventory();
+        }
+
+        // Дополнительная очистка блокировок игрока.
+        plugin.getGraveManager().unlockAllForPlayer(
+                player.getUniqueId()
+        );
     }
 
     private void removeEmptyGrave(GraveRecord grave) {
