@@ -52,15 +52,24 @@ public final class OurWorldGraves extends JavaPlugin {
                     this
             );
 
+            // Восстанавливаем отображение существующих могил.
             new GraveDisplayRestorer(this).runTaskLater(
                     this,
                     20L
             );
 
+            // Повторяем попытки размещения могил.
             new GraveRetryTask(this).runTaskTimer(
                     this,
                     20L * 60,
                     20L * 300
+            );
+
+            // Восстанавливаем незавершённые сохранения.
+            new GraveRecoveryTask(this).runTaskTimer(
+                    this,
+                    20L,
+                    100L
             );
 
         } catch (Exception exception) {
