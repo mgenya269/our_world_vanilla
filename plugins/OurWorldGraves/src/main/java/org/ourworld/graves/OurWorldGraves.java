@@ -20,7 +20,6 @@ public final class OurWorldGraves extends JavaPlugin {
 
             graveManager = new GraveManager(this);
             buildTracker = new GraveBuildTracker(this);
-
             nameDisplay = new GraveNameDisplay(this);
 
             placementManager = new GravePlacementManager(
@@ -39,6 +38,13 @@ public final class OurWorldGraves extends JavaPlugin {
                     this
             );
 
+            // Восстановление надписей после загрузки мира.
+            new GraveDisplayRestorer(this).runTaskLater(
+                    this,
+                    20L
+            );
+
+            // Повторный поиск места для неразмещённых могил.
             new GraveRetryTask(this).runTaskTimer(
                     this,
                     20L * 60,
