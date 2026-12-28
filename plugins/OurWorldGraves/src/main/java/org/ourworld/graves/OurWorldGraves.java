@@ -38,6 +38,18 @@ public final class OurWorldGraves extends JavaPlugin {
                     this
             );
 
+            // Обработчик открытия могил.
+            getServer().getPluginManager().registerEvents(
+                    new GraveInteractionListener(this),
+                    this
+            );
+
+            // Обработчик инвентаря могил.
+            getServer().getPluginManager().registerEvents(
+                    new GraveInventoryListener(this),
+                    this
+            );
+
             // Восстановление надписей после загрузки мира.
             new GraveDisplayRestorer(this).runTaskLater(
                     this,
