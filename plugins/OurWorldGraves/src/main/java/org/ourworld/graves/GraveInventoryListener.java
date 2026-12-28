@@ -26,6 +26,9 @@ public final class GraveInventoryListener implements Listener {
     private final Map<UUID, GraveRecord> pendingSaves =
             new HashMap<>();
 
+    private final Map<UUID, UUID> pendingPlayers =
+            new HashMap<>();
+
     private final Map<UUID, Integer> retryTasks =
             new HashMap<>();
 
@@ -83,17 +86,15 @@ public final class GraveInventoryListener implements Listener {
         }
 
         Player player = (Player) event.getPlayer();
+        UUID playerId = player.getUniqueId();
+        UUID graveId = holder.getGraveId();
 
         GraveManager manager = plugin.getGraveManager();
 
-        GraveRecord original =
-                manager.getGrave(holder.getGraveId());
+        GraveRecord original = manager.getGrave(graveId);
 
         if (original == null) {
-            manager.unlockGrave(
-                    holder.getGraveId(),
-                    player.getUniqueId()
-            );
+            manager.unlockGrave(graveId, playerId);
             return;
         }
 
@@ -103,15 +104,15 @@ public final class GraveInventoryListener implements Listener {
                     inventory
             );
 
-            saveOrRetry(
-                    updated,
-                    player.getUniqueId()
-            );
+            pendingSaves.put(graveId, updated);
+            pendingPlayers.put(graveId, playerId);
+
+            saveOrRetry(graveId);
 
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "Не удалось подготовить сохранение могилы "
-                            + holder.getGraveId()
+                            + graveId
             );
 
             exception.printStackTrace();
@@ -156,47 +157,63 @@ public final class GraveInventoryListener implements Listener {
         return updated;
     }
 
-    private void saveOrRetry(
-            GraveRecord grave,
-            UUID playerId
-    ) {
-        UUID graveId = grave.getGraveId();
+    private void saveOrRetry(UUID graveId) {
+        GraveRecord grave = pendingSaves.get(graveId);
+
+        if (grave == null) {
+            return;
+        }
 
         try {
-            plugin.getGraveManager().updateGrave(grave);
+            // Сначала сохраняем аварийную копию.
+            plugin.getRecoveryStorage().savePending(grave);
 
-            pendingSaves.remove(graveId);
-            cancelRetry(graveId);
+            // Затем обновляем основную базу.
+            GraveManager manager = plugin.getGraveManager();
 
             if (grave.isEmpty()) {
-                removeEmptyGrave(grave);
+                if (manager.getGrave(graveId) != null) {
+                    manager.removeGrave(graveId);
+                }
+
+                removePhysicalGrave(grave);
+            } else if (manager.getGrave(graveId) != null) {
+                manager.updateGrave(grave);
             } else {
-                plugin.getGraveManager().unlockGrave(
-                        graveId,
-                        playerId
-                );
+                manager.addGrave(grave);
             }
 
-        } catch (Exception exception) {
-            // Сохраняем неизменяемую для других игроков
-            // копию содержимого для повторной попытки.
-            pendingSaves.put(graveId, grave);
+            // Удаляем запись журнала только после
+            // успешного обновления основной базы.
+            plugin.getRecoveryStorage().removePending(graveId);
 
+            pendingSaves.remove(graveId);
+            UUID playerId = pendingPlayers.remove(graveId);
+
+            cancelRetry(graveId);
+
+            if (playerId != null) {
+                manager.unlockGrave(graveId, playerId);
+            }
+
+            plugin.getLogger().info(
+                    "Содержимое могилы " + graveId
+                            + " успешно сохранено."
+            );
+
+        } catch (Exception exception) {
             plugin.getLogger().severe(
-                    "Ошибка сохранения могилы " + graveId
-                            + ". Будет выполнена повторная попытка."
+                    "Не удалось сохранить могилу " + graveId
+                            + ". Данные оставлены для повторной попытки."
             );
 
             exception.printStackTrace();
 
-            scheduleRetry(graveId, playerId);
+            scheduleRetry(graveId);
         }
     }
 
-    private void scheduleRetry(
-            UUID graveId,
-            UUID playerId
-    ) {
+    private void scheduleRetry(UUID graveId) {
         if (retryTasks.containsKey(graveId)) {
             return;
         }
@@ -204,41 +221,12 @@ public final class GraveInventoryListener implements Listener {
         int taskId = Bukkit.getScheduler().runTaskTimer(
                 plugin,
                 () -> {
-                    GraveRecord pending =
-                            pendingSaves.get(graveId);
-
-                    if (pending == null) {
+                    if (!pendingSaves.containsKey(graveId)) {
                         cancelRetry(graveId);
                         return;
                     }
 
-                    try {
-                        plugin.getGraveManager()
-                                .updateGrave(pending);
-
-                        pendingSaves.remove(graveId);
-                        cancelRetry(graveId);
-
-                        if (pending.isEmpty()) {
-                            removeEmptyGrave(pending);
-                        } else {
-                            plugin.getGraveManager()
-                                    .unlockGrave(graveId, playerId);
-                        }
-
-                        plugin.getLogger().info(
-                                "Содержимое могилы " + graveId
-                                        + " успешно сохранено."
-                        );
-
-                    } catch (Exception exception) {
-                        plugin.getLogger().warning(
-                                "Повторное сохранение могилы "
-                                        + graveId
-                                        + " не удалось. "
-                                        + "Следующая попытка через 5 секунд."
-                        );
-                    }
+                    saveOrRetry(graveId);
                 },
                 100L,
                 100L
@@ -255,14 +243,14 @@ public final class GraveInventoryListener implements Listener {
         }
     }
 
-    private void removeEmptyGrave(GraveRecord grave) {
-        plugin.getGraveManager().removeGrave(
-                grave.getGraveId()
-        );
+    private void removePhysicalGrave(GraveRecord grave) {
+        if (!grave.isPlaced() || grave.getWorldId() == null) {
+            return;
+        }
 
         World world = Bukkit.getWorld(grave.getWorldId());
 
-        if (world == null || !grave.isPlaced()) {
+        if (world == null) {
             return;
         }
 
