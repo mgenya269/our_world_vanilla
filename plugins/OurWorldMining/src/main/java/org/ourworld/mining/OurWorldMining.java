@@ -17,6 +17,11 @@ public final class OurWorldMining extends JavaPlugin {
         );
 
         getServer().getPluginManager().registerEvents(
+                new PistonBlockListener(this, placedBlockStorage),
+                this
+        );
+
+        getServer().getPluginManager().registerEvents(
                 new TreeChopperListener(placedBlockStorage),
                 this
         );
@@ -27,7 +32,8 @@ public final class OurWorldMining extends JavaPlugin {
         );
 
         getLogger().info("OurWorldMining enabled!");
-        getLogger().info("Player-placed block tracking enabled!");
+        getLogger().info("Placed block tracking enabled!");
+        getLogger().info("Piston tracking enabled!");
         getLogger().info("Tree Chopper enabled!");
         getLogger().info("Ore Vein Miner enabled!");
     }
