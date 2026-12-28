@@ -22,12 +22,11 @@ public final class GraveListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player player = event.getEntity();
-
         PlayerInventory inventory = player.getInventory();
 
         ItemStack[] items = new ItemStack[GraveRecord.INVENTORY_SIZE];
 
-        // Основной инвентарь: 36 слотов.
+        // Основные 36 слотов.
         ItemStack[] storage = inventory.getStorageContents();
 
         for (int i = 0; i < Math.min(storage.length, 36); i++) {
@@ -46,10 +45,8 @@ public final class GraveListener implements Listener {
 
         Location deathLocation = player.getLocation();
 
-        UUID graveId = UUID.randomUUID();
-
         GraveRecord grave = new GraveRecord(
-                graveId,
+                UUID.randomUUID(),
                 player.getUniqueId(),
                 player.getName(),
                 deathLocation.getWorld().getUID(),
@@ -62,20 +59,19 @@ public final class GraveListener implements Listener {
         );
 
         try {
-            // Сначала надёжно сохраняем предметы.
+            // Сначала сохраняем вещи.
             plugin.getGraveManager().addGrave(grave);
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "Не удалось сохранить вещи игрока "
                             + player.getName()
             );
-            exception.printStackTrace();
 
-            // При ошибке сохранения оставляем ванильную смерть.
+            exception.printStackTrace();
             return;
         }
 
-        // Только после успешного сохранения запрещаем выпадение.
+        // После сохранения отключаем выпадение вещей.
         event.setKeepInventory(true);
         event.getDrops().clear();
 
@@ -83,16 +79,34 @@ public final class GraveListener implements Listener {
         inventory.setArmorContents(new ItemStack[4]);
         inventory.setItemInOffHand(null);
 
-        player.sendMessage(
-                "§aТвои вещи сохранены в могиле!"
-        );
+        // Пробуем разместить надгробие.
+        boolean placed = plugin.getPlacementManager()
+                .placeGrave(grave);
 
-        player.sendMessage(
-                "§7Координаты смерти: §f"
-                        + deathLocation.getBlockX() + " "
-                        + deathLocation.getBlockY() + " "
-                        + deathLocation.getBlockZ()
-        );
+        if (placed) {
+            player.sendMessage(
+                    "§aТвои вещи сохранены в надгробии!"
+            );
+
+            player.sendMessage(
+                    "§7Координаты могилы: §f"
+                            + grave.getX() + " "
+                            + grave.getY() + " "
+                            + grave.getZ()
+            );
+        } else {
+            player.sendMessage(
+                    "§eВещи сохранены, но безопасное место "
+                            + "для надгробия пока не найдено."
+            );
+
+            player.sendMessage(
+                    "§7Координаты смерти: §f"
+                            + grave.getX() + " "
+                            + grave.getY() + " "
+                            + grave.getZ()
+            );
+        }
     }
 
     private ItemStack cloneItem(ItemStack item) {
