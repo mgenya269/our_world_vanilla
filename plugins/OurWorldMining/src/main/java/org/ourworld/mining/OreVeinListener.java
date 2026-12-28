@@ -2,13 +2,13 @@
 package org.ourworld.mining;
 
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayDeque;
@@ -50,6 +50,13 @@ public final class OreVeinListener implements Listener {
             return;
         }
 
+        // Не запускаем массовую добычу, если инструмент
+        // не способен добыть стартовую руду по ванильным правилам.
+        if (start.getBlockData().requiresCorrectToolForDrops()
+                && start.getDrops(tool, player).isEmpty()) {
+            return;
+        }
+
         List<Block> vein = findConnectedOres(start);
 
         if (vein.size() <= 1) {
@@ -67,33 +74,9 @@ public final class OreVeinListener implements Listener {
                     continue;
                 }
 
-                if (!block.equals(start)) {
-                    BlockBreakEvent extraEvent =
-                            new BlockBreakEvent(block, player);
-
-                    player.getServer()
-                            .getPluginManager()
-                            .callEvent(extraEvent);
-
-                    if (extraEvent.isCancelled()) {
-                        continue;
-                    }
-                }
-
-                List<ItemStack> drops = new ArrayList<>(
-                        block.getDrops(tool, player)
-                );
-
-                block.setType(Material.AIR, false);
-
-                for (ItemStack drop : drops) {
-                    block.getWorld().dropItemNaturally(
-                            block.getLocation(),
-                            drop
-                    );
-                }
-
-                player.damageItemStack(EquipmentSlot.HAND, 1);
+                // Player.breakBlock вызывает обычное событие
+                // и учитывает дроп, зачарования и прочность.
+                player.breakBlock(block);
             }
         } finally {
             processing.remove(playerId);
@@ -126,22 +109,61 @@ public final class OreVeinListener implements Listener {
                 continue;
             }
 
+            // Искусственные блоки не участвуют в жиле
+            // и не соединяют её части.
             if (storage.isPlayerPlaced(current)) {
                 continue;
             }
 
             result.add(current);
 
-            // Проверяем только шесть непосредственно соседних сторон.
-            queue.add(current.getRelative(1, 0, 0));
-            queue.add(current.getRelative(-1, 0, 0));
-            queue.add(current.getRelative(0, 1, 0));
-            queue.add(current.getRelative(0, -1, 0));
-            queue.add(current.getRelative(0, 0, 1));
-            queue.add(current.getRelative(0, 0, -1));
+            World world = current.getWorld();
+
+            // Только шесть соседних сторон, без диагоналей.
+            addIfChunkLoaded(queue, world,
+                    current.getX() + 1,
+                    current.getY(),
+                    current.getZ());
+
+            addIfChunkLoaded(queue, world,
+                    current.getX() - 1,
+                    current.getY(),
+                    current.getZ());
+
+            addIfChunkLoaded(queue, world,
+                    current.getX(),
+                    current.getY() + 1,
+                    current.getZ());
+
+            addIfChunkLoaded(queue, world,
+                    current.getX(),
+                    current.getY() - 1,
+                    current.getZ());
+
+            addIfChunkLoaded(queue, world,
+                    current.getX(),
+                    current.getY(),
+                    current.getZ() + 1);
+
+            addIfChunkLoaded(queue, world,
+                    current.getX(),
+                    current.getY(),
+                    current.getZ() - 1);
         }
 
         return result;
+    }
+
+    private void addIfChunkLoaded(
+            Queue<Block> queue,
+            World world,
+            int x,
+            int y,
+            int z
+    ) {
+        if (world.isChunkLoaded(x >> 4, z >> 4)) {
+            queue.add(world.getBlockAt(x, y, z));
+        }
     }
 
     private boolean isOre(Material material) {
