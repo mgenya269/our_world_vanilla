@@ -1,7 +1,7 @@
 
 package org.ourworld.mining;
 
-import org.bukkit.World;
+import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.event.EventHandler;
@@ -29,14 +29,17 @@ public final class PistonBlockListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPistonExtend(BlockPistonExtendEvent event) {
-        trackMovement(event.getBlocks(), event.getDirection());
+        trackMovement(
+                event.getBlocks(),
+                event.getDirection()
+        );
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPistonRetract(BlockPistonRetractEvent event) {
         trackMovement(
                 event.getBlocks(),
-                event.getDirection().getOppositeFace()
+                event.getDirection()
         );
     }
 
@@ -44,6 +47,10 @@ public final class PistonBlockListener implements Listener {
             List<Block> blocks,
             BlockFace direction
     ) {
+        if (blocks.isEmpty()) {
+            return;
+        }
+
         List<MoveRecord> records = new ArrayList<>();
 
         for (Block source : blocks) {
@@ -64,12 +71,10 @@ public final class PistonBlockListener implements Listener {
 
         plugin.getServer().getScheduler().runTask(plugin, () -> {
 
-            // Сначала удаляем старые отметки.
             for (MoveRecord record : records) {
                 storage.remove(record.source());
             }
 
-            // Затем переносим отметки на новые координаты.
             for (MoveRecord record : records) {
                 Block destination = record.destination();
 
@@ -83,6 +88,6 @@ public final class PistonBlockListener implements Listener {
     private record MoveRecord(
             Block source,
             Block destination,
-            org.bukkit.Material material
+            Material material
     ) {}
 }
