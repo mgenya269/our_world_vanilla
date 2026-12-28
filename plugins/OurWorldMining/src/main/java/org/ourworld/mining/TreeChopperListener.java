@@ -38,9 +38,9 @@ public final class TreeChopperListener implements Listener {
             return;
         }
 
-        ItemStack tool = player.getInventory().getItemInMainHand();
-
-        if (!isAxe(tool.getType())) {
+        if (!isAxe(
+                player.getInventory().getItemInMainHand().getType()
+        )) {
             return;
         }
 
@@ -61,12 +61,21 @@ public final class TreeChopperListener implements Listener {
 
         try {
             for (Block block : tree) {
+
                 if (block.getType().isAir()
                         || storage.isPlayerPlaced(block)) {
                     continue;
                 }
 
-                player.breakBlock(block);
+                if (!isAxe(
+                        player.getInventory().getItemInMainHand().getType()
+                )) {
+                    break;
+                }
+
+                if (!player.breakBlock(block)) {
+                    break;
+                }
             }
         } finally {
             processing.remove(playerId);
@@ -82,6 +91,7 @@ public final class TreeChopperListener implements Listener {
         queue.add(start);
 
         while (!queue.isEmpty()) {
+
             Block current = queue.poll();
 
             if (!visited.add(getKey(current))) {
