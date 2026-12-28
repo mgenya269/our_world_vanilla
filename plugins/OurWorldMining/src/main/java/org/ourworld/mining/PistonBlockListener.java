@@ -39,7 +39,7 @@ public final class PistonBlockListener implements Listener {
     public void onPistonRetract(BlockPistonRetractEvent event) {
         trackMovement(
                 event.getBlocks(),
-                event.getDirection()
+                event.getDirection().getOppositeFace()
         );
     }
 
