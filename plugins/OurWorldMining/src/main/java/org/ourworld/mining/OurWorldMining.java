@@ -16,8 +16,14 @@ public final class OurWorldMining extends JavaPlugin {
                 this
         );
 
+        getServer().getPluginManager().registerEvents(
+                new TreeChopperListener(placedBlockStorage),
+                this
+        );
+
         getLogger().info("OurWorldMining enabled!");
         getLogger().info("Placed block tracking enabled!");
+        getLogger().info("Tree Chopper enabled!");
     }
 
     @Override
