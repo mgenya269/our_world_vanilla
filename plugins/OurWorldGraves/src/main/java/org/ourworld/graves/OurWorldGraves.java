@@ -7,13 +7,29 @@ public final class OurWorldGraves extends JavaPlugin {
     private static OurWorldGraves instance;
 
     private GraveManager graveManager;
+    private GraveBuildTracker buildTracker;
+    private GravePlacementManager placementManager;
 
     @Override
     public void onEnable() {
         instance = this;
 
         try {
+            saveDefaultConfig();
+
             graveManager = new GraveManager(this);
+
+            buildTracker = new GraveBuildTracker(this);
+
+            placementManager = new GravePlacementManager(
+                    this,
+                    buildTracker
+            );
+
+            getServer().getPluginManager().registerEvents(
+                    buildTracker,
+                    this
+            );
 
             getServer().getPluginManager().registerEvents(
                     new GraveListener(this),
@@ -24,8 +40,8 @@ public final class OurWorldGraves extends JavaPlugin {
             getLogger().severe(
                     "Не удалось запустить OurWorldGraves!"
             );
-            exception.printStackTrace();
 
+            exception.printStackTrace();
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -38,6 +54,10 @@ public final class OurWorldGraves extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (buildTracker != null) {
+            buildTracker.save();
+        }
+
         getLogger().info("OurWorldGraves выключен.");
         instance = null;
     }
@@ -48,5 +68,13 @@ public final class OurWorldGraves extends JavaPlugin {
 
     public GraveManager getGraveManager() {
         return graveManager;
+    }
+
+    public GraveBuildTracker getBuildTracker() {
+        return buildTracker;
+    }
+
+    public GravePlacementManager getPlacementManager() {
+        return placementManager;
     }
 }
