@@ -14,11 +14,18 @@ public final class OurWorldGraves extends JavaPlugin {
 
         try {
             graveManager = new GraveManager(this);
+
+            getServer().getPluginManager().registerEvents(
+                    new GraveListener(this),
+                    this
+            );
+
         } catch (Exception exception) {
             getLogger().severe(
-                    "Не удалось загрузить данные могил!"
+                    "Не удалось запустить OurWorldGraves!"
             );
             exception.printStackTrace();
+
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
