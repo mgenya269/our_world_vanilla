@@ -1,4 +1,3 @@
-
 package org.ourworld.graves;
 
 import org.bukkit.plugin.java.JavaPlugin;
@@ -12,6 +11,7 @@ public final class OurWorldGraves extends JavaPlugin {
     private GravePlacementManager placementManager;
     private GraveNameDisplay nameDisplay;
     private GraveRecoveryStorage recoveryStorage;
+    private GraveInventoryListener inventoryListener;
 
     @Override
     public void onEnable() {
@@ -47,25 +47,24 @@ public final class OurWorldGraves extends JavaPlugin {
                     this
             );
 
+            inventoryListener = new GraveInventoryListener(this);
+
             getServer().getPluginManager().registerEvents(
-                    new GraveInventoryListener(this),
+                    inventoryListener,
                     this
             );
 
-            // Восстанавливаем отображение существующих могил.
             new GraveDisplayRestorer(this).runTaskLater(
                     this,
                     20L
             );
 
-            // Повторяем попытки размещения могил.
             new GraveRetryTask(this).runTaskTimer(
                     this,
                     20L * 60,
                     20L * 300
             );
 
-            // Восстанавливаем незавершённые сохранения.
             new GraveRecoveryTask(this).runTaskTimer(
                     this,
                     20L,
@@ -78,6 +77,7 @@ public final class OurWorldGraves extends JavaPlugin {
             );
 
             exception.printStackTrace();
+
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -90,11 +90,23 @@ public final class OurWorldGraves extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (inventoryListener != null) {
+            try {
+                inventoryListener.flushForShutdown();
+            } catch (Exception exception) {
+                getLogger().severe(
+                        "Ошибка финального сохранения могил."
+                );
+                exception.printStackTrace();
+            }
+        }
+
         if (buildTracker != null) {
             buildTracker.save();
         }
 
         getLogger().info("OurWorldGraves выключен.");
+
         instance = null;
     }
 
