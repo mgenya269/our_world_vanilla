@@ -1,12 +1,15 @@
+
 package org.ourworld.graves;
 
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.Inventory;
 
 public final class GraveInteractionListener implements Listener {
 
@@ -33,6 +36,7 @@ public final class GraveInteractionListener implements Listener {
         }
 
         Location location = block.getLocation();
+        Player player = event.getPlayer();
 
         for (GraveRecord grave :
                 plugin.getGraveManager().getAllGraves()) {
@@ -52,9 +56,43 @@ public final class GraveInteractionListener implements Listener {
 
             event.setCancelled(true);
 
-            event.getPlayer().openInventory(
-                    inventoryManager.createInventory(grave)
-            );
+            GraveManager manager = plugin.getGraveManager();
+
+            Inventory current =
+                    player.getOpenInventory().getTopInventory();
+
+            if (current.getHolder() instanceof GraveInventoryHolder holder
+                    && holder.getGraveId().equals(grave.getGraveId())) {
+                return;
+            }
+
+            if (!manager.tryLockGrave(
+                    grave.getGraveId(),
+                    player.getUniqueId()
+            )) {
+                player.sendMessage(
+                        "§cЭто надгробие уже открыто другим игроком."
+                );
+                return;
+            }
+
+            try {
+                player.openInventory(
+                        inventoryManager.createInventory(grave)
+                );
+            } catch (Exception exception) {
+                manager.unlockGrave(
+                        grave.getGraveId(),
+                        player.getUniqueId()
+                );
+
+                plugin.getLogger().severe(
+                        "Не удалось открыть надгробие "
+                                + grave.getGraveId()
+                );
+
+                exception.printStackTrace();
+            }
 
             return;
         }
