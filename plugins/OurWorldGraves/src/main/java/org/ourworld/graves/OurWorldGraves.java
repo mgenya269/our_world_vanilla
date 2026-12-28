@@ -36,6 +36,14 @@ public final class OurWorldGraves extends JavaPlugin {
                     this
             );
 
+            // Первая попытка через минуту,
+            // последующие — каждые пять минут.
+            new GraveRetryTask(this).runTaskTimer(
+                    this,
+                    20L * 60,
+                    20L * 300
+            );
+
         } catch (Exception exception) {
             getLogger().severe(
                     "Не удалось запустить OurWorldGraves!"
