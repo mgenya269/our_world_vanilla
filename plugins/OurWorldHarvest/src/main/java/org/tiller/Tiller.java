@@ -7,7 +7,6 @@ import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.Ageable;
-import org.bukkit.entity.EquipmentSlot;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -98,7 +97,6 @@ public class Tiller extends JavaPlugin implements Listener {
         event.setDropItems(false);
         pendingBlocks.add(block);
 
-        ItemStack originalTool = tool.clone();
         Material originalType = cropType;
 
         Bukkit.getScheduler().runTask(this, () -> {
@@ -107,7 +105,7 @@ public class Tiller extends JavaPlugin implements Listener {
             // Если блок не разрушен, ничего не выдаём.
             if (!block.getType().isAir()) return;
 
-            // Выдаём урожай только после подтверждения разрушения.
+            // Выдаём урожай после подтверждения разрушения.
             for (ItemStack drop : drops) {
                 Map<Integer, ItemStack> leftovers =
                     player.getInventory().addItem(drop.clone());
@@ -125,16 +123,6 @@ public class Tiller extends JavaPlugin implements Listener {
                 block.getLocation().add(0.5, 0.4, 0.5),
                 8, 0.25, 0.2, 0.25, 0.02
             );
-
-            // Износ, только если в руке остался тот же предмет.
-            if (player.isOnline()) {
-                ItemStack currentTool =
-                    player.getInventory().getItemInMainHand();
-
-                if (currentTool.isSimilar(originalTool)) {
-                    player.damageItemStack(EquipmentSlot.HAND, 1);
-                }
-            }
 
             // Автоматическая пересадка.
             block.setType(originalType);
