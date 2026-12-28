@@ -1,0 +1,19 @@
+
+name: OurWorldGraves
+version: 1.0.0
+main: org.ourworld.graves.OurWorldGraves
+api-version: '26.1'
+author: OUR WORLD
+description: Vanilla-style grave system for OUR WORLD
+
+commands:
+  gravecompass:
+    description: Получить компас к своей последней могиле
+    usage: /gravecompass
+    aliases:
+      - gc
+
+permissions:
+  ourworldgraves.use:
+    description: Использование компаса надгробия
+    default: true
