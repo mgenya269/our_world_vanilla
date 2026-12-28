@@ -1,3 +1,4 @@
+
 package org.ourworld.graves;
 
 import java.util.ArrayList;
@@ -13,6 +14,11 @@ public final class GraveManager {
     private final GraveStorage storage;
 
     private final Map<UUID, GraveRecord> graves =
+            new LinkedHashMap<>();
+
+    // Ключ — UUID надгробия, значение — UUID игрока,
+    // который сейчас открыл его интерфейс.
+    private final Map<UUID, UUID> openGraveLocks =
             new LinkedHashMap<>();
 
     public GraveManager(OurWorldGraves plugin) {
@@ -45,6 +51,7 @@ public final class GraveManager {
     public synchronized void removeGrave(UUID graveId) {
         storage.deleteGrave(graveId);
         graves.remove(graveId);
+        openGraveLocks.remove(graveId);
     }
 
     public synchronized GraveRecord getGrave(UUID graveId) {
@@ -79,6 +86,56 @@ public final class GraveManager {
         }
 
         return result;
+    }
+
+    // Захватывает надгробие для одного игрока.
+    // Второй игрок не сможет открыть его одновременно.
+    public synchronized boolean tryLockGrave(
+            UUID graveId,
+            UUID playerId
+    ) {
+        if (!graves.containsKey(graveId)) {
+            return false;
+        }
+
+        UUID currentHolder = openGraveLocks.get(graveId);
+
+        if (currentHolder != null) {
+            return currentHolder.equals(playerId);
+        }
+
+        openGraveLocks.put(graveId, playerId);
+        return true;
+    }
+
+    public synchronized boolean isLockedByOther(
+            UUID graveId,
+            UUID playerId
+    ) {
+        UUID currentHolder = openGraveLocks.get(graveId);
+
+        return currentHolder != null
+                && !currentHolder.equals(playerId);
+    }
+
+    // Освобождает надгробие только для того игрока,
+    // который действительно захватил его.
+    public synchronized void unlockGrave(
+            UUID graveId,
+            UUID playerId
+    ) {
+        UUID currentHolder = openGraveLocks.get(graveId);
+
+        if (playerId.equals(currentHolder)) {
+            openGraveLocks.remove(graveId);
+        }
+    }
+
+    // Аварийное освобождение всех надгробий игрока.
+    public synchronized void unlockAllForPlayer(UUID playerId) {
+        openGraveLocks.entrySet().removeIf(
+                entry -> entry.getValue().equals(playerId)
+        );
     }
 
     public synchronized int getGraveCount() {
