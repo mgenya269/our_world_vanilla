@@ -5,16 +5,28 @@ import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class PlacedBlockStorage {
 
+    private final JavaPlugin plugin;
     private final File file;
-    private final YamlConfiguration data;
+    private final Map<String, String> placedBlocks = new HashMap<>();
 
-    public PlacedBlockStorage(File folder) {
+    private BukkitTask pendingSave;
+    private boolean dirty;
+
+    public PlacedBlockStorage(JavaPlugin plugin) {
+        this.plugin = plugin;
+
+        File folder = plugin.getDataFolder();
+
         if (!folder.exists() && !folder.mkdirs()) {
             throw new IllegalStateException(
                     "Could not create plugin data folder"
@@ -22,22 +34,20 @@ public final class PlacedBlockStorage {
         }
 
         this.file = new File(folder, "placed-blocks.yml");
-        this.data = YamlConfiguration.loadConfiguration(file);
+        load();
     }
 
     public boolean isPlayerPlaced(Block block) {
         String key = getKey(block);
+        String savedMaterial = placedBlocks.get(key);
 
-        if (!data.contains(key)) {
+        if (savedMaterial == null) {
             return false;
         }
 
-        String savedMaterial = data.getString(key);
-
-        if (savedMaterial == null
-                || !savedMaterial.equals(block.getType().name())) {
-            data.set(key, null);
-            save();
+        if (!savedMaterial.equals(block.getType().name())) {
+            placedBlocks.remove(key);
+            scheduleSave();
             return false;
         }
 
@@ -49,17 +59,72 @@ public final class PlacedBlockStorage {
             return;
         }
 
-        data.set(getKey(block), block.getType().name());
-        save();
+        placedBlocks.put(
+                getKey(block),
+                block.getType().name()
+        );
+
+        scheduleSave();
     }
 
     public void remove(Block block) {
-        String key = getKey(block);
-
-        if (data.contains(key)) {
-            data.set(key, null);
-            save();
+        if (placedBlocks.remove(getKey(block)) != null) {
+            scheduleSave();
         }
+    }
+
+    public void saveNow() {
+        if (!dirty) {
+            return;
+        }
+
+        if (pendingSave != null) {
+            pendingSave.cancel();
+            pendingSave = null;
+        }
+
+        YamlConfiguration data = new YamlConfiguration();
+
+        for (Map.Entry<String, String> entry : placedBlocks.entrySet()) {
+            data.set(entry.getKey(), entry.getValue());
+        }
+
+        try {
+            data.save(file);
+            dirty = false;
+        } catch (IOException exception) {
+            plugin.getLogger().severe(
+                    "Could not save placed blocks: "
+                            + exception.getMessage()
+            );
+        }
+    }
+
+    private void load() {
+        YamlConfiguration data =
+                YamlConfiguration.loadConfiguration(file);
+
+        for (String key : data.getKeys(true)) {
+            String material = data.getString(key);
+
+            if (material != null) {
+                placedBlocks.put(key, material);
+            }
+        }
+    }
+
+    private void scheduleSave() {
+        dirty = true;
+
+        if (pendingSave != null) {
+            pendingSave.cancel();
+        }
+
+        pendingSave = plugin.getServer().getScheduler().runTaskLater(
+                plugin,
+                this::saveNow,
+                40L
+        );
     }
 
     private boolean isTrackable(Material material) {
@@ -80,16 +145,5 @@ public final class PlacedBlockStorage {
                 + "." + block.getX()
                 + "." + block.getY()
                 + "." + block.getZ();
-    }
-
-    private void save() {
-        try {
-            data.save(file);
-        } catch (IOException exception) {
-            throw new IllegalStateException(
-                    "Could not save placed blocks",
-                    exception
-            );
-        }
     }
 }
