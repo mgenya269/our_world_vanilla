@@ -1,0 +1,37 @@
+
+name: Build OurWorldMining
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'plugins/OurWorldMining/**'
+      - '.github/workflows/build-our-world-mining.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build OurWorldMining
+        run: mvn -B -f plugins/OurWorldMining/pom.xml clean package
+
+      - name: Upload plugin JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: OurWorldMining-1.0.0
+          path: plugins/OurWorldMining/target/OurWorldMining-1.0.0.jar
+          if-no-files-found: error
