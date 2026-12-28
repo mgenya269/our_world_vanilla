@@ -9,13 +9,16 @@ public final class GravePlacementManager {
 
     private final OurWorldGraves plugin;
     private final GraveBuildTracker tracker;
+    private final GraveNameDisplay nameDisplay;
 
     public GravePlacementManager(
             OurWorldGraves plugin,
-            GraveBuildTracker tracker
+            GraveBuildTracker tracker,
+            GraveNameDisplay nameDisplay
     ) {
         this.plugin = plugin;
         this.tracker = tracker;
+        this.nameDisplay = nameDisplay;
     }
 
     public boolean placeGrave(GraveRecord grave) {
@@ -52,10 +55,10 @@ public final class GravePlacementManager {
             return false;
         }
 
-        // Каменное основание надгробия.
+        // Создаём каменную основу.
         base.setType(Material.MOSSY_STONE_BRICK_WALL, false);
 
-        // Небольшая мшистая верхушка.
+        // Добавляем мох сверху.
         top.setType(Material.MOSS_CARPET, false);
 
         grave.setLocation(
@@ -67,12 +70,15 @@ public final class GravePlacementManager {
         );
 
         try {
+            // Сначала сохраняем координаты могилы.
             plugin.getGraveManager().updateGrave(grave);
+
         } catch (Exception exception) {
             plugin.getLogger().severe(
                     "Не удалось сохранить размещение могилы "
                             + grave.getGraveId()
             );
+
             exception.printStackTrace();
 
             base.setType(Material.AIR, false);
@@ -80,6 +86,18 @@ public final class GravePlacementManager {
 
             grave.setUnplaced();
             return false;
+        }
+
+        // После сохранения создаём надпись с ником.
+        try {
+            nameDisplay.create(grave, location);
+        } catch (Exception exception) {
+            plugin.getLogger().warning(
+                    "Не удалось создать надпись могилы "
+                            + grave.getGraveId()
+            );
+
+            exception.printStackTrace();
         }
 
         return true;
