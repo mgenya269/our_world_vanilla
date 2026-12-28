@@ -2,6 +2,7 @@
 package org.ourworld.mining;
 
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -9,8 +10,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.plugin.PluginManager;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -33,8 +32,9 @@ public final class TreeChopperListener implements Listener {
     public void onTreeBreak(BlockBreakEvent event) {
 
         Player player = event.getPlayer();
+        UUID playerId = player.getUniqueId();
 
-        if (processing.contains(player.getUniqueId())) {
+        if (processing.contains(playerId)) {
             return;
         }
 
@@ -50,55 +50,23 @@ public final class TreeChopperListener implements Listener {
             return;
         }
 
-        List<Block> treeBlocks = findConnectedLogs(start);
+        List<Block> tree = findConnectedLogs(start);
 
-        if (treeBlocks.size() <= 1) {
+        if (tree.size() <= 1) {
             return;
         }
 
         event.setCancelled(true);
-
-        UUID playerId = player.getUniqueId();
         processing.add(playerId);
 
         try {
-            for (Block block : treeBlocks) {
-                if (block.getType().isAir()) {
+            for (Block block : tree) {
+                if (block.getType().isAir()
+                        || storage.isPlayerPlaced(block)) {
                     continue;
                 }
 
-                if (storage.isPlayerPlaced(block)) {
-                    continue;
-                }
-
-                if (!block.equals(start)) {
-                    BlockBreakEvent extraEvent =
-                            new BlockBreakEvent(block, player);
-
-                    PluginManager manager =
-                            player.getServer().getPluginManager();
-
-                    manager.callEvent(extraEvent);
-
-                    if (extraEvent.isCancelled()) {
-                        continue;
-                    }
-                }
-
-                List<ItemStack> drops = new ArrayList<>(
-                        block.getDrops(tool, player)
-                );
-
-                block.setType(Material.AIR, false);
-
-                for (ItemStack drop : drops) {
-                    block.getWorld().dropItemNaturally(
-                            block.getLocation(),
-                            drop
-                    );
-                }
-
-                player.damageItemStack(EquipmentSlot.HAND, 1);
+                player.breakBlock(block);
             }
         } finally {
             processing.remove(playerId);
@@ -116,21 +84,18 @@ public final class TreeChopperListener implements Listener {
         while (!queue.isEmpty()) {
             Block current = queue.poll();
 
-            String key = getKey(current);
-
-            if (!visited.add(key)) {
+            if (!visited.add(getKey(current))) {
                 continue;
             }
 
-            if (!isLog(current.getType())) {
-                continue;
-            }
-
-            if (storage.isPlayerPlaced(current)) {
+            if (!isLog(current.getType())
+                    || storage.isPlayerPlaced(current)) {
                 continue;
             }
 
             result.add(current);
+
+            World world = current.getWorld();
 
             for (int x = -1; x <= 1; x++) {
                 for (int y = -1; y <= 1; y++) {
@@ -140,7 +105,15 @@ public final class TreeChopperListener implements Listener {
                             continue;
                         }
 
-                        queue.add(current.getRelative(x, y, z));
+                        int nextX = current.getX() + x;
+                        int nextY = current.getY() + y;
+                        int nextZ = current.getZ() + z;
+
+                        if (!world.isChunkLoaded(nextX >> 4, nextZ >> 4)) {
+                            continue;
+                        }
+
+                        queue.add(world.getBlockAt(nextX, nextY, nextZ));
                     }
                 }
             }
