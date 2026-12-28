@@ -21,9 +21,15 @@ public final class OurWorldMining extends JavaPlugin {
                 this
         );
 
+        getServer().getPluginManager().registerEvents(
+                new OreVeinListener(placedBlockStorage),
+                this
+        );
+
         getLogger().info("OurWorldMining enabled!");
-        getLogger().info("Placed block tracking enabled!");
+        getLogger().info("Player-placed block tracking enabled!");
         getLogger().info("Tree Chopper enabled!");
+        getLogger().info("Ore Vein Miner enabled!");
     }
 
     @Override
