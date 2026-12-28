@@ -1,0 +1,6 @@
+
+name: OurWorldMining
+version: 1.0.0
+main: org.ourworld.mining.OurWorldMining
+api-version: '26.1'
+description: Vanilla-style tree chopping and ore vein mining
