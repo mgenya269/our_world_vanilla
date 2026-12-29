@@ -1,0 +1,6 @@
+
+name: OurWorldCropIndicators
+version: 1.0.0
+main: org.ourworld.cropindicators.OurWorldCropIndicators
+api-version: '26.1'
+description: Subtle particles above fully grown crops
