@@ -1,0 +1,35 @@
+
+name: Build OurWorldDurability
+
+on:
+  push:
+    paths:
+      - 'plugins/OurWorldDurability/**'
+      - '.github/workflows/build-our-world-durability.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build plugin
+        working-directory: plugins/OurWorldDurability
+        run: mvn --batch-mode clean package
+
+      - name: Upload plugin JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: OurWorldDurability-1.0.0
+          path: plugins/OurWorldDurability/target/OurWorldDurability-1.0.0.jar
+          if-no-files-found: error
