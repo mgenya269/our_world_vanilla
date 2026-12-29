@@ -1,0 +1,6 @@
+
+name: OurWorldDurability
+version: 1.0.0
+main: org.ourworld.durability.OurWorldDurability
+api-version: '26.1'
+description: Prevents durable items from breaking
