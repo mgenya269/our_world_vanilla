@@ -1,0 +1,6 @@
+
+name: OurWorldFireflies
+version: 1.0.0
+main: org.ourworld.fireflies.OurWorldFireflies
+api-version: '26.1'
+description: Adds natural fireflies at night
