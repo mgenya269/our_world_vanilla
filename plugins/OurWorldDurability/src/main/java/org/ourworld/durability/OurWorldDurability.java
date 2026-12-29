@@ -1,6 +1,7 @@
 
 package org.ourworld.durability;
 
+import io.papermc.paper.event.entity.EntityDamageItemEvent;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -8,22 +9,22 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerItemDamageEvent;
-import org.bukkit.inventory.EntityEquipment;
-import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public final class OurWorldDurability extends JavaPlugin implements Listener {
 
     private static final int BREAK_PROTECTION = 2;
     private static final int ELYTRA_WARNING = 30;
+
+    // Основной инвентарь + хотбар.
+    private static final int STORAGE_SLOTS = 36;
+
+    // Слоты экипировки и второй руки.
+    private static final int LAST_EQUIPMENT_SLOT = 40;
 
     @Override
     public void onEnable() {
@@ -37,31 +38,45 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onItemDamage(PlayerItemDamageEvent event) {
-        Player player = event.getPlayer();
-        ItemStack item = event.getItem();
+    public void onEntityDamageItem(EntityDamageItemEvent event) {
 
-        if (item == null || item.getType().isAir()) {
+        if (!(event.getEntity() instanceof Player player)) {
             return;
         }
 
-        ItemMeta meta = item.getItemMeta();
+        ItemStack eventItem = event.getItem();
 
-        if (!(meta instanceof Damageable damageable)) {
+        if (eventItem == null || eventItem.getType().isAir()) {
             return;
         }
 
-        int maxDurability = item.getType().getMaxDurability();
+        Material material = eventItem.getType();
 
-        if (maxDurability <= 0) {
+        int maxDurability = material.getMaxDurability();
+
+        if (maxDurability <= 0 || event.getDamage() <= 0) {
+            return;
+        }
+
+        // Обычная броня должна ломаться самостоятельно.
+        // Элитра обрабатывается отдельно.
+        if (isArmor(material)) {
+            return;
+        }
+
+        ItemMeta eventMeta = eventItem.getItemMeta();
+
+        if (!(eventMeta instanceof Damageable damageable)) {
             return;
         }
 
         int currentDamage = damageable.getDamage();
+
         int remainingBefore = maxDurability - currentDamage;
         int remainingAfter = remainingBefore - event.getDamage();
 
-        if (item.getType() == Material.ELYTRA
+        // Предупреждение для элитры при пересечении отметки 30.
+        if (material == Material.ELYTRA
                 && remainingBefore > ELYTRA_WARNING
                 && remainingAfter <= ELYTRA_WARNING) {
 
@@ -73,32 +88,48 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
             );
         }
 
+        // Пока после получения урона останется больше 2,
+        // предмет продолжает использоваться обычно.
         if (remainingAfter > BREAK_PROTECTION) {
             return;
         }
 
-        event.setCancelled(true);
+        PlayerInventory inventory = player.getInventory();
 
-        Slot damagedSlot = findDamagedSlot(player, item);
+        // Ищем именно повреждаемый предмет.
+        Slot damagedSlot = findDamagedSlot(inventory, eventItem);
 
         if (damagedSlot == null) {
             getLogger().warning(
-                    "Could not locate damaged item for player "
+                    "Could not safely locate damaged item for "
                             + player.getName()
             );
             return;
         }
 
+        ItemStack damagedItem = damagedSlot.get();
+
+        // Отменяем поломку.
+        event.setCancelled(true);
+
+        // Сохраняем старому предмету ровно 2 единицы прочности.
+        setDamage(
+                damagedItem,
+                maxDurability - BREAK_PROTECTION
+        );
+
+        // Ищем замену той же категории.
         Slot replacementSlot = findReplacement(
-                player,
-                item,
+                inventory,
+                damagedItem,
                 damagedSlot
         );
 
         if (replacementSlot != null) {
-            ItemStack replacement = replacementSlot.get();
-            ItemStack damagedItem = damagedSlot.get();
 
+            ItemStack replacement = replacementSlot.get();
+
+            // Меняем предметы местами.
             replacementSlot.set(damagedItem);
             damagedSlot.set(replacement);
 
@@ -107,62 +138,87 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
             return;
         }
 
+        // Если замены нет, убираем предмет из исходного слота.
         damagedSlot.set(null);
 
-        Inventory inventory = player.getInventory();
+        // Ищем свободное место во всём основном инвентаре.
+        // Слоты брони и второй руки сюда не входят.
+        int freeSlot = findFreeStorageSlot(
+                inventory,
+                damagedSlot
+        );
 
-        var leftovers = inventory.addItem(item.clone());
+        if (freeSlot != -1) {
 
-        if (!leftovers.isEmpty()) {
-            leftovers.values().forEach(leftover ->
-                    player.getWorld().dropItemNaturally(
-                            player.getLocation(),
-                            leftover
-                    )
+            inventory.setItem(freeSlot, damagedItem);
+
+        } else {
+
+            // Если инвентарь полностью заполнен,
+            // выбрасываем сохранённый предмет рядом с игроком.
+            player.getWorld().dropItemNaturally(
+                    player.getLocation(),
+                    damagedItem
             );
         }
 
         player.updateInventory();
     }
 
-    private Slot findDamagedSlot(Player player, ItemStack target) {
-        PlayerInventory inventory = player.getInventory();
+    /**
+     * Находит повреждаемый предмет.
+     *
+     * Сначала проверяется совпадение объекта.
+     * Если объект отличается, допускается поиск по содержимому,
+     * но только при наличии ровно одного совпадения.
+     */
+    private Slot findDamagedSlot(
+            PlayerInventory inventory,
+            ItemStack target
+    ) {
 
-        List<Slot> equipmentSlots = getEquipmentSlots(inventory);
+        // Сначала точное совпадение объекта.
+        for (int i = 0; i <= LAST_EQUIPMENT_SLOT; i++) {
 
-        for (Slot slot : equipmentSlots) {
-            ItemStack current = slot.get();
-
-            if (sameStack(current, target)) {
-                return slot;
-            }
-        }
-
-        for (int i = 0; i < 36; i++) {
             ItemStack current = inventory.getItem(i);
 
-            if (sameStack(current, target)) {
+            if (current == target) {
                 return new Slot(inventory, i);
             }
         }
 
-        return null;
+        // Затем безопасный поиск по содержимому.
+        Slot found = null;
+        int matches = 0;
+
+        for (int i = 0; i <= LAST_EQUIPMENT_SLOT; i++) {
+
+            ItemStack current = inventory.getItem(i);
+
+            if (sameStack(current, target)) {
+                found = new Slot(inventory, i);
+                matches++;
+            }
+        }
+
+        // Если есть несколько одинаковых предметов,
+        // не выбираем случайный.
+        return matches == 1 ? found : null;
     }
 
+    /**
+     * Ищет подходящую замену в хотбаре и основном инвентаре.
+     */
     private Slot findReplacement(
-            Player player,
+            PlayerInventory inventory,
             ItemStack damagedItem,
             Slot damagedSlot
     ) {
-        PlayerInventory inventory = player.getInventory();
 
         String category = getCategory(damagedItem.getType());
 
-        if (category.equals("OTHER")) {
-            return null;
-        }
+        for (int i = 0; i < STORAGE_SLOTS; i++) {
 
-        for (int i = 0; i < 36; i++) {
             Slot candidateSlot = new Slot(inventory, i);
 
             if (candidateSlot.equals(damagedSlot)) {
@@ -183,7 +239,24 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
                 continue;
             }
 
-            if (candidate.getType().getMaxDurability() <= 0) {
+            int candidateMax = candidate.getType().getMaxDurability();
+
+            if (candidateMax <= 0) {
+                continue;
+            }
+
+            // Не используем в качестве замены предмет,
+            // у которого уже осталось 2 единицы прочности или меньше.
+            ItemMeta meta = candidate.getItemMeta();
+
+            if (!(meta instanceof Damageable candidateDamage)) {
+                continue;
+            }
+
+            int candidateRemaining =
+                    candidateMax - candidateDamage.getDamage();
+
+            if (candidateRemaining <= BREAK_PROTECTION) {
                 continue;
             }
 
@@ -193,28 +266,70 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
         return null;
     }
 
-    private List<Slot> getEquipmentSlots(PlayerInventory inventory) {
-        List<Slot> slots = new ArrayList<>();
+    /**
+     * Ищет свободный слот для повреждённого предмета.
+     *
+     * Проверяются только слоты 0–35.
+     * Исходный слот исключается, чтобы предмет не остался
+     * в прежнем месте, если он находился в руке.
+     */
+    private int findFreeStorageSlot(
+            PlayerInventory inventory,
+            Slot damagedSlot
+    ) {
 
-        slots.add(new Slot(inventory, 40));
-        slots.add(new Slot(inventory, 39));
-        slots.add(new Slot(inventory, 38));
-        slots.add(new Slot(inventory, 37));
-        slots.add(new Slot(inventory, 36));
+        for (int i = 0; i < STORAGE_SLOTS; i++) {
 
-        return slots;
-    }
+            if (damagedSlot.getIndex() == i) {
+                continue;
+            }
 
-    private boolean sameStack(ItemStack first, ItemStack second) {
-        if (first == null || second == null) {
-            return false;
+            ItemStack current = inventory.getItem(i);
+
+            if (current == null || current.getType().isAir()) {
+                return i;
+            }
         }
 
-        return first.getAmount() == second.getAmount()
-                && first.isSimilar(second);
+        return -1;
     }
 
+    /**
+     * Устанавливает прочность предмета.
+     */
+    private void setDamage(ItemStack item, int damage) {
+
+        ItemMeta meta = item.getItemMeta();
+
+        if (!(meta instanceof Damageable damageable)) {
+            return;
+        }
+
+        damageable.setDamage(Math.max(0, damage));
+        item.setItemMeta(meta);
+    }
+
+    /**
+     * Проверяет, относится ли предмет к обычной броне.
+     */
+    private boolean isArmor(Material material) {
+
+        String name = material.name();
+
+        return name.endsWith("_HELMET")
+                || name.endsWith("_CHESTPLATE")
+                || name.endsWith("_LEGGINGS")
+                || name.endsWith("_BOOTS")
+                || name.equals("TURTLE_HELMET");
+    }
+
+    /**
+     * Определяет категорию предмета.
+     *
+     * Материалы внутри одной категории взаимозаменяемы.
+     */
     private String getCategory(Material material) {
+
         String name = material.name();
 
         if (name.endsWith("_PICKAXE")) return "PICKAXE";
@@ -222,13 +337,6 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
         if (name.endsWith("_SHOVEL")) return "SHOVEL";
         if (name.endsWith("_HOE")) return "HOE";
         if (name.endsWith("_SWORD")) return "SWORD";
-
-        if (name.endsWith("_HELMET")
-                || name.equals("TURTLE_HELMET")) return "HELMET";
-
-        if (name.endsWith("_CHESTPLATE")) return "CHESTPLATE";
-        if (name.endsWith("_LEGGINGS")) return "LEGGINGS";
-        if (name.endsWith("_BOOTS")) return "BOOTS";
 
         if (name.equals("ELYTRA")) return "ELYTRA";
         if (name.equals("SHIELD")) return "SHIELD";
@@ -241,9 +349,27 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
         if (name.equals("BRUSH")) return "BRUSH";
         if (name.equals("MACE")) return "MACE";
 
-        return "OTHER";
+        // Для остальных предметов с прочностью
+        // замена возможна только на тот же материал.
+        return "MATERIAL:" + name;
     }
 
+    /**
+     * Сравнивает два предмета с учётом количества.
+     */
+    private boolean sameStack(ItemStack first, ItemStack second) {
+
+        if (first == null || second == null) {
+            return false;
+        }
+
+        return first.getAmount() == second.getAmount()
+                && first.isSimilar(second);
+    }
+
+    /**
+     * Представляет конкретный слот инвентаря.
+     */
     private static final class Slot {
 
         private final PlayerInventory inventory;
@@ -262,8 +388,13 @@ public final class OurWorldDurability extends JavaPlugin implements Listener {
             inventory.setItem(index, item);
         }
 
+        private int getIndex() {
+            return index;
+        }
+
         @Override
         public boolean equals(Object object) {
+
             if (!(object instanceof Slot other)) {
                 return false;
             }
