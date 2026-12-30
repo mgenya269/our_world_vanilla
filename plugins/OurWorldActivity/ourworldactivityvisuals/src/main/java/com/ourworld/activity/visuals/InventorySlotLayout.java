@@ -1,3 +1,4 @@
+
 package com.ourworld.activity.visuals;
 
 import org.bukkit.util.Vector;
@@ -18,16 +19,24 @@ public final class InventorySlotLayout {
             return new Vector();
         }
 
-        String type = inventoryType == null
-                ? ""
-                : inventoryType;
+        String type = baseType(inventoryType);
 
         return switch (section) {
             case "HOTBAR" ->
-                    grid(slotIndex, 9, 0, -1.65);
+                    grid(
+                            slotIndex,
+                            9,
+                            0,
+                            hotbarY(inventoryType)
+                    );
 
             case "PLAYER_MAIN" ->
-                    grid(slotIndex, 9, 0, -0.85);
+                    grid(
+                            slotIndex,
+                            9,
+                            0,
+                            playerMainY(inventoryType)
+                    );
 
             case "ARMOR" ->
                     new Vector(
@@ -57,6 +66,76 @@ public final class InventorySlotLayout {
             default ->
                     new Vector();
         };
+    }
+
+    private static String baseType(String inventoryType) {
+        if (inventoryType == null) {
+            return "";
+        }
+
+        int separator = inventoryType.indexOf(':');
+
+        return separator >= 0
+                ? inventoryType.substring(0, separator)
+                : inventoryType;
+    }
+
+    private static int inventorySize(String inventoryType) {
+        if (inventoryType == null) {
+            return -1;
+        }
+
+        int separator = inventoryType.indexOf(':');
+
+        if (separator < 0 || separator == inventoryType.length() - 1) {
+            return -1;
+        }
+
+        try {
+            return Integer.parseInt(
+                    inventoryType.substring(separator + 1)
+            );
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private static int containerRows(String inventoryType) {
+        String type = baseType(inventoryType);
+
+        boolean container = switch (type) {
+            case "CHEST",
+                 "BARREL",
+                 "ENDER_CHEST",
+                 "SHULKER_BOX" -> true;
+            default -> false;
+        };
+
+        if (!container) {
+            return 0;
+        }
+
+        int size = inventorySize(inventoryType);
+
+        if (size <= 0) {
+            return 0;
+        }
+
+        return Math.max(1, (size + 8) / 9);
+    }
+
+    private static double playerMainY(String inventoryType) {
+        int rows = containerRows(inventoryType);
+
+        if (rows == 0) {
+            return -0.85;
+        }
+
+        return -(rows * SLOT_GAP + 0.35);
+    }
+
+    private static double hotbarY(String inventoryType) {
+        return playerMainY(inventoryType) - 0.80;
     }
 
     private static Vector resultOffset(String type) {
@@ -186,10 +265,8 @@ public final class InventorySlotLayout {
             case "SHELF" ->
                     grid(slot, 3, 0, 0);
 
-            case "PLAYER" ->
-                    grid(slot, 9, 0, 0);
-
-            case "CREATIVE" ->
+            case "PLAYER",
+                 "CREATIVE" ->
                     grid(slot, 9, 0, 0);
 
             default ->
