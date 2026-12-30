@@ -9,9 +9,13 @@ public final class OurWorldActivityCore extends JavaPlugin {
 
     private static OurWorldActivityCore instance;
 
+    private ActivityService activityService;
+
     @Override
     public void onEnable() {
         instance = this;
+
+        activityService = new ActivityService();
 
         if (getCommand("owactivity") != null) {
             getCommand("owactivity").setExecutor(this::handleCommand);
@@ -22,12 +26,22 @@ public final class OurWorldActivityCore extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (activityService != null) {
+            activityService.clear();
+            activityService = null;
+        }
+
         instance = null;
+
         getLogger().info("OurWorldActivityCore disabled.");
     }
 
     public static OurWorldActivityCore getInstance() {
         return instance;
+    }
+
+    public ActivityService getActivityService() {
+        return activityService;
     }
 
     private boolean handleCommand(
@@ -36,8 +50,7 @@ public final class OurWorldActivityCore extends JavaPlugin {
             String label,
             String[] args
     ) {
-        // Команды будут реализованы на следующих этапах.
-        // Пока команда ничего не меняет и не отправляет сообщений.
+        // Логика административных команд будет добавлена позже.
         return true;
     }
 }
