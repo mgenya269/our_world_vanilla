@@ -23,13 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Tracks a player's open inventory only after an interaction involving an
- * inventory that contains items. All Bukkit inventory access stays on the
- * server thread.
- */
+/** Tracks server-visible inventory views after the player interacts with them. */
 public final class ActivityListener implements Listener {
-
     private final OurWorldActivityCore plugin;
     private final Map<UUID, TrackedInventory> trackedInventories = new HashMap<>();
 
@@ -39,126 +34,63 @@ public final class ActivityListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) {
-            return;
-        }
-
-        // A click in an empty slot can still be the first meaningful interaction
-        // (for example, placing an item from another player-inventory slot).
-        boolean interactionHasItems = hasItem(event.getCurrentItem())
-                || hasItem(event.getCursor())
-                || hasAnyPlayerItem(player)
-                || hasAnyInventoryItem(event.getView().getTopInventory());
-
-        int hotbarButton = event.getHotbarButton();
-        if (!interactionHasItems && hotbarButton >= 0) {
-            interactionHasItems = hasItem(player.getInventory().getItem(hotbarButton));
-        }
-
-        // getHotbarButton() is -1 for offhand swaps, so inspect the offhand too.
-        if (!interactionHasItems) {
-            interactionHasItems = hasItem(player.getInventory().getItemInOffHand());
-        }
-
-        if (interactionHasItems && event.getView().getType() != InventoryType.CREATIVE) {
-            activateTracking(player, event.getView());
-        }
+        if (!(event.getWhoClicked() instanceof Player player) || !plugin.isActivityEnabled()) return;
+        // rawSlot < 0 means the click happened outside the inventory window.
+        if (event.getRawSlot() < 0) return;
+        // Any click inside the open window activates the panel, including an empty slot.
+        activateTracking(player, event.getView());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) {
-            return;
-        }
-
-        if (event.getView().getType() != InventoryType.CREATIVE
-                && (hasItem(event.getOldCursor()) || hasAnyPlayerItem(player))) {
-            activateTracking(player, event.getView());
-        }
-    }
-
-    private boolean hasItem(ItemStack item) {
-        return item != null && !item.getType().isAir();
-    }
-
-    private boolean hasAnyInventoryItem(Inventory inventory) {
-        for (ItemStack item : inventory.getContents()) {
-            if (hasItem(item)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean hasAnyPlayerItem(Player player) {
-        PlayerInventory inventory = player.getInventory();
-        for (ItemStack item : inventory.getStorageContents()) {
-            if (hasItem(item)) {
-                return true;
-            }
-        }
-        for (ItemStack item : inventory.getArmorContents()) {
-            if (hasItem(item)) {
-                return true;
-            }
-        }
-        return hasItem(inventory.getItemInOffHand());
+        if (!(event.getWhoClicked() instanceof Player player) || !plugin.isActivityEnabled()) return;
+        if (event.getRawSlots().isEmpty()) return;
+        activateTracking(player, event.getView());
     }
 
     private void activateTracking(Player player, InventoryView view) {
         UUID playerId = player.getUniqueId();
         Inventory top = view.getTopInventory();
         InventoryType type = view.getType();
-
         trackedInventories.put(playerId, new TrackedInventory(top, type));
         scheduleSnapshot(player, top, type);
     }
 
     private void scheduleSnapshot(Player player, Inventory expectedTop, InventoryType expectedType) {
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (!player.isOnline()) {
-                return;
-            }
-
+            if (!plugin.isActivityEnabled() || !player.isOnline()) return;
             UUID playerId = player.getUniqueId();
             TrackedInventory tracked = trackedInventories.get(playerId);
-            if (tracked == null || tracked.topInventory != expectedTop || tracked.type != expectedType) {
-                return;
-            }
-
+            if (tracked == null || tracked.topInventory != expectedTop || tracked.type != expectedType) return;
             InventoryView currentView = player.getOpenInventory();
             if (currentView.getTopInventory() != expectedTop || currentView.getType() != expectedType) {
                 stopTracking(playerId);
                 return;
             }
-
             plugin.getActivityService().publish(createSnapshot(player, currentView));
         });
     }
 
-    /** Called by the Core's synchronous repeating task. */
+    /** Called synchronously by the Core's repeating safety refresh. */
     public void refreshActiveInventories() {
+        if (!plugin.isActivityEnabled()) return;
         Iterator<Map.Entry<UUID, TrackedInventory>> iterator = trackedInventories.entrySet().iterator();
         while (iterator.hasNext()) {
             Map.Entry<UUID, TrackedInventory> entry = iterator.next();
             UUID playerId = entry.getKey();
             TrackedInventory tracked = entry.getValue();
             Player player = Bukkit.getPlayer(playerId);
-
             if (player == null || !player.isOnline()) {
                 iterator.remove();
                 plugin.getActivityService().remove(playerId);
                 continue;
             }
-
             InventoryView currentView = player.getOpenInventory();
-            if (currentView.getTopInventory() != tracked.topInventory
-                    || currentView.getType() != tracked.type) {
+            if (currentView.getTopInventory() != tracked.topInventory || currentView.getType() != tracked.type) {
                 iterator.remove();
                 plugin.getActivityService().remove(playerId);
                 continue;
             }
-
             plugin.getActivityService().publish(createSnapshot(player, currentView));
         }
     }
@@ -169,44 +101,33 @@ public final class ActivityListener implements Listener {
         Inventory top = view.getTopInventory();
         PlayerInventory playerInventory = player.getInventory();
 
-        if (type == InventoryType.CRAFTING) {
-            addPlayerCrafting(top, slots);
-        } else if (type == InventoryType.WORKBENCH) {
-            addWorkbench(top, slots);
-        } else {
-            addTopInventory(type, top, slots);
-        }
+        if (type == InventoryType.CRAFTING) addPlayerCrafting(top, slots);
+        else if (type == InventoryType.WORKBENCH) addWorkbench(top, slots);
+        else addTopInventory(type, top, slots);
 
         addPlayerStorage(playerInventory, slots);
         addArmor(playerInventory, slots);
         addOffhand(playerInventory, slots);
+        addExtra(playerInventory, slots);
 
-        // Include the top-inventory size so chest row count is available to the renderer.
+        // The mouse-held stack is represented visually as its own slot; it is never modified.
+        addSlot(slots, "CURSOR", 0, view.getCursor());
+
         String layoutType = type.name() + ":" + top.getSize();
         return new ActivitySnapshot(player.getUniqueId(), layoutType, slots, 0);
     }
 
     private void addPlayerCrafting(Inventory top, List<ActivitySlot> slots) {
-        // Player crafting view: result at 0, 2x2 matrix at 1..4.
-        if (top.getSize() > 0) {
-            addSlot(slots, "RESULT", 0, top.getItem(0));
-        }
-        for (int slot = 1; slot <= 4 && slot < top.getSize(); slot++) {
+        if (top.getSize() > 0) addSlot(slots, "RESULT", 0, top.getItem(0));
+        for (int slot = 1; slot <= 4 && slot < top.getSize(); slot++)
             addSlot(slots, "CRAFTING", slot - 1, top.getItem(slot));
-        }
     }
 
     private void addWorkbench(Inventory top, List<ActivitySlot> slots) {
-        // Workbench view: result at 0, 3x3 matrix at 1..9.
         for (int slot = 0; slot < top.getSize(); slot++) {
-            ItemStack item = top.getItem(slot);
-            if (slot == 0) {
-                addSlot(slots, "RESULT", 0, item);
-            } else if (slot <= 9) {
-                addSlot(slots, "CRAFTING", slot - 1, item);
-            } else {
-                addSlot(slots, "TOP", slot, item);
-            }
+            if (slot == 0) addSlot(slots, "RESULT", 0, top.getItem(slot));
+            else if (slot <= 9) addSlot(slots, "CRAFTING", slot - 1, top.getItem(slot));
+            else addSlot(slots, "TOP", slot, top.getItem(slot));
         }
     }
 
@@ -214,38 +135,56 @@ public final class ActivityListener implements Listener {
         for (int slot = 0; slot < top.getSize(); slot++) {
             ItemStack item = top.getItem(slot);
             switch (type) {
-                case ANVIL, GRINDSTONE, CARTOGRAPHY -> {
+                case ANVIL, CARTOGRAPHY, GRINDSTONE -> {
                     if (slot == 2) addSlot(slots, "RESULT", 0, item);
-                    else if (slot <= 1) addSlot(slots, "INPUT", slot, item);
-                    else addSlot(slots, "TOP", slot, item);
+                    else addSlot(slots, "INPUT", slot, item);
                 }
                 case SMITHING, SMITHING_NEW -> {
                     if (slot == 3) addSlot(slots, "RESULT", 0, item);
-                    else if (slot <= 2) addSlot(slots, "INPUT", slot, item);
-                    else addSlot(slots, "TOP", slot, item);
+                    else addSlot(slots, "INPUT", slot, item);
                 }
                 case MERCHANT -> {
                     if (slot == 2) addSlot(slots, "RESULT", 0, item);
-                    else if (slot <= 1) addSlot(slots, "INPUT", slot, item);
-                    else addSlot(slots, "TOP", slot, item);
+                    else addSlot(slots, "INPUT", slot, item);
                 }
                 case STONECUTTER -> {
                     if (slot == 1) addSlot(slots, "RESULT", 0, item);
-                    else if (slot == 0) addSlot(slots, "INPUT", 0, item);
-                    else addSlot(slots, "TOP", slot, item);
+                    else addSlot(slots, "INPUT", slot, item);
                 }
                 case LOOM -> {
                     if (slot == 3) addSlot(slots, "RESULT", 0, item);
-                    else if (slot <= 2) addSlot(slots, "INPUT", slot, item);
-                    else addSlot(slots, "TOP", slot, item);
+                    else addSlot(slots, "INPUT", slot, item);
                 }
                 case ENCHANTING -> {
                     if (slot == 0) addSlot(slots, "INPUT", 0, item);
                     else if (slot == 1) addSlot(slots, "LAPIS", 0, item);
                     else addSlot(slots, "TOP", slot, item);
                 }
-                // Furnace-family and brewing slots retain their native indexes;
-                // InventorySlotLayout gives those types dedicated positions.
+                case FURNACE, BLAST_FURNACE, SMOKER -> {
+                    if (slot == 0) addSlot(slots, "INPUT", 0, item);
+                    else if (slot == 1) addSlot(slots, "FUEL", 0, item);
+                    else if (slot == 2) addSlot(slots, "RESULT", 0, item);
+                    else addSlot(slots, "TOP", slot, item);
+                }
+                case BREWING -> {
+                    if (slot <= 2) addSlot(slots, "BOTTLE", slot, item);
+                    else if (slot == 3) addSlot(slots, "INGREDIENT", 0, item);
+                    else if (slot == 4) addSlot(slots, "FUEL", 0, item);
+                    else addSlot(slots, "TOP", slot, item);
+                }
+                case BEACON -> addSlot(slots, "OFFERING", slot, item);
+                case LECTERN -> addSlot(slots, "BOOK", slot, item);
+                case PLAYER -> {
+                    if (slot < 9) addSlot(slots, "TARGET_HOTBAR", slot, item);
+                    else if (slot < 36) addSlot(slots, "TARGET_MAIN", slot - 9, item);
+                    else if (slot < 40) addSlot(slots, "TARGET_ARMOR", slot - 36, item);
+                    else if (slot == 40) addSlot(slots, "TARGET_OFFHAND", 0, item);
+                    else addSlot(slots, "TARGET_EXTRA", slot - 41, item);
+                }
+                case CHEST, BARREL, ENDER_CHEST, SHULKER_BOX,
+                     DISPENSER, DROPPER, HOPPER, CRAFTER,
+                     CHISELED_BOOKSHELF, SHELF, JUKEBOX, COMPOSTER,
+                     DECORATED_POT, CREATIVE -> addSlot(slots, "TOP", slot, item);
                 default -> addSlot(slots, "TOP", slot, item);
             }
         }
@@ -258,45 +197,41 @@ public final class ActivityListener implements Listener {
     private void addPlayerStorage(PlayerInventory inventory, List<ActivitySlot> slots) {
         ItemStack[] contents = inventory.getStorageContents();
         for (int slot = 0; slot < contents.length; slot++) {
-            if (slot < 9) {
-                addSlot(slots, "HOTBAR", slot, contents[slot]);
-            } else {
-                addSlot(slots, "PLAYER_MAIN", slot - 9, contents[slot]);
-            }
+            if (slot < 9) addSlot(slots, "HOTBAR", slot, contents[slot]);
+            else addSlot(slots, "PLAYER_MAIN", slot - 9, contents[slot]);
         }
     }
 
     private void addArmor(PlayerInventory inventory, List<ActivitySlot> slots) {
         ItemStack[] armor = inventory.getArmorContents();
-        for (int slot = 0; slot < armor.length; slot++) {
-            addSlot(slots, "ARMOR", slot, armor[slot]);
-        }
+        for (int slot = 0; slot < armor.length; slot++) addSlot(slots, "ARMOR", slot, armor[slot]);
     }
 
     private void addOffhand(PlayerInventory inventory, List<ActivitySlot> slots) {
         addSlot(slots, "OFFHAND", 0, inventory.getItemInOffHand());
     }
 
+    private void addExtra(PlayerInventory inventory, List<ActivitySlot> slots) {
+        ItemStack[] extra = inventory.getExtraContents();
+        for (int slot = 0; slot < extra.length; slot++) addSlot(slots, "EXTRA", slot, extra[slot]);
+    }
+
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
-        if (!(event.getPlayer() instanceof Player player)) {
-            return;
-        }
+        if (!(event.getPlayer() instanceof Player player)) return;
         UUID playerId = player.getUniqueId();
         TrackedInventory tracked = trackedInventories.get(playerId);
-        if (tracked != null && tracked.topInventory == event.getView().getTopInventory()) {
-            stopTracking(playerId);
-        }
+        if (tracked != null && tracked.topInventory == event.getView().getTopInventory()) stopTracking(playerId);
     }
 
     @EventHandler
-    public void onPlayerQuit(PlayerQuitEvent event) {
-        stopTracking(event.getPlayer().getUniqueId());
-    }
+    public void onPlayerQuit(PlayerQuitEvent event) { stopTracking(event.getPlayer().getUniqueId()); }
 
     @EventHandler
-    public void onWorldChange(PlayerChangedWorldEvent event) {
-        stopTracking(event.getPlayer().getUniqueId());
+    public void onWorldChange(PlayerChangedWorldEvent event) { stopTracking(event.getPlayer().getUniqueId()); }
+
+    public void clearTracking() {
+        for (UUID playerId : List.copyOf(trackedInventories.keySet())) stopTracking(playerId);
     }
 
     private void stopTracking(UUID playerId) {
@@ -307,7 +242,6 @@ public final class ActivityListener implements Listener {
     private static final class TrackedInventory {
         private final Inventory topInventory;
         private final InventoryType type;
-
         private TrackedInventory(Inventory topInventory, InventoryType type) {
             this.topInventory = topInventory;
             this.type = type;
