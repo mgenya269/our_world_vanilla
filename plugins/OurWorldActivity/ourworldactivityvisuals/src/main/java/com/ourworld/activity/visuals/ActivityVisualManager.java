@@ -1,3 +1,4 @@
+
 package com.ourworld.activity.visuals;
 
 import com.ourworld.activity.core.ActivitySlot;
@@ -13,6 +14,7 @@ import org.bukkit.util.Vector;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -60,10 +62,7 @@ public final class ActivityVisualManager {
                 continue;
             }
 
-            String key = slot.getSection()
-                    + ":"
-                    + slot.getSlotIndex();
-
+            String key = key(slot);
             activeKeys.add(key);
 
             ItemStack item = slot.getItem();
@@ -71,7 +70,8 @@ public final class ActivityVisualManager {
 
             if (current == null
                     || !current.inventoryType.equals(inventoryType)
-                    || !current.isValid()) {
+                    || !current.itemDisplay.isValid()
+                    || !current.itemDisplay.getWorld().equals(owner.getWorld())) {
 
                 if (current != null) {
                     current.remove();
@@ -90,7 +90,6 @@ public final class ActivityVisualManager {
                 continue;
             }
 
-            // Обновляем только изменившийся предмет.
             current.slot = slot;
 
             if (!current.item.equals(item)) {
@@ -98,7 +97,6 @@ public final class ActivityVisualManager {
                 current.item = item.clone();
             }
 
-            // Количество меняется независимо от самого предмета.
             updateCount(owner, current, item);
         }
 
@@ -115,6 +113,10 @@ public final class ActivityVisualManager {
             displays.remove(playerId);
             lastAnchors.remove(playerId);
         }
+    }
+
+    private String key(ActivitySlot slot) {
+        return slot.getSection() + ":" + slot.getSlotIndex();
     }
 
     private SlotDisplay createDisplay(
@@ -192,7 +194,9 @@ public final class ActivityVisualManager {
     ) {
         if (item.getAmount() > 1) {
             if (display.countDisplay == null
-                    || !display.countDisplay.isValid()) {
+                    || !display.countDisplay.isValid()
+                    || !display.countDisplay.getWorld()
+                    .equals(owner.getWorld())) {
 
                 if (display.countDisplay != null) {
                     display.countDisplay.remove();
@@ -208,11 +212,9 @@ public final class ActivityVisualManager {
                         Integer.toString(item.getAmount())
                 );
             }
-        } else {
-            if (display.countDisplay != null) {
-                display.countDisplay.remove();
-                display.countDisplay = null;
-            }
+        } else if (display.countDisplay != null) {
+            display.countDisplay.remove();
+            display.countDisplay = null;
         }
     }
 
@@ -233,31 +235,22 @@ public final class ActivityVisualManager {
                 continue;
             }
 
-            boolean invalidDisplay = false;
+            ActivitySnapshot snapshot =
+                    plugin.getActivitySnapshot(playerId);
 
-            for (SlotDisplay display : playerDisplays.values()) {
-                if (!display.isValid()
-                        || !display.itemDisplay.getWorld()
-                        .equals(owner.getWorld())
-                        || (display.countDisplay != null
-                        && !display.countDisplay.getWorld()
-                        .equals(owner.getWorld()))) {
-
-                    invalidDisplay = true;
-                    break;
-                }
+            if (snapshot == null) {
+                remove(playerId);
+                continue;
             }
 
-            if (invalidDisplay) {
-                ActivitySnapshot snapshot =
-                        plugin.getActivitySnapshot(playerId);
+            repairInvalidSlots(
+                    owner,
+                    playerDisplays,
+                    snapshot
+            );
 
+            if (playerDisplays.isEmpty()) {
                 remove(playerId);
-
-                if (snapshot != null) {
-                    update(snapshot);
-                }
-
                 continue;
             }
 
@@ -277,7 +270,8 @@ public final class ActivityVisualManager {
 
                 display.itemDisplay.teleport(location);
 
-                if (display.countDisplay != null) {
+                if (display.countDisplay != null
+                        && display.countDisplay.isValid()) {
                     display.countDisplay.teleport(
                             getCountLocation(owner, location)
                     );
@@ -287,6 +281,53 @@ public final class ActivityVisualManager {
             lastAnchors.put(
                     playerId,
                     new Anchor(currentLocation)
+            );
+        }
+    }
+
+    private void repairInvalidSlots(
+            Player owner,
+            Map<String, SlotDisplay> playerDisplays,
+            ActivitySnapshot snapshot
+    ) {
+        Map<String, ActivitySlot> currentSlots = new HashMap<>();
+
+        for (ActivitySlot slot : snapshot.getSlots()) {
+            if (!slot.isEmpty()) {
+                currentSlots.put(key(slot), slot);
+            }
+        }
+
+        Iterator<Map.Entry<String, SlotDisplay>> iterator =
+                playerDisplays.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+            Map.Entry<String, SlotDisplay> entry = iterator.next();
+
+            SlotDisplay display = entry.getValue();
+
+            if (display.itemDisplay.isValid()
+                    && display.itemDisplay.getWorld()
+                    .equals(owner.getWorld())) {
+                continue;
+            }
+
+            display.remove();
+
+            ActivitySlot slot = currentSlots.get(entry.getKey());
+
+            if (slot == null || slot.isEmpty()) {
+                iterator.remove();
+                continue;
+            }
+
+            entry.setValue(
+                    createDisplay(
+                            owner,
+                            slot,
+                            slot.getItem(),
+                            snapshot.getInventoryType()
+                    )
             );
         }
     }
@@ -454,12 +495,6 @@ public final class ActivityVisualManager {
             this.slot = slot;
             this.item = item;
             this.inventoryType = inventoryType;
-        }
-
-        private boolean isValid() {
-            return itemDisplay.isValid()
-                    && (countDisplay == null
-                    || countDisplay.isValid());
         }
 
         private void remove() {
