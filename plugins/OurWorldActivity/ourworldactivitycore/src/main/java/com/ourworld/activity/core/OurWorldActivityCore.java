@@ -1,8 +1,8 @@
-
 package com.ourworld.activity.core;
 
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class OurWorldActivityCore extends JavaPlugin {
@@ -11,6 +11,7 @@ public final class OurWorldActivityCore extends JavaPlugin {
 
     private ActivityService activityService;
     private ActivityListener activityListener;
+    private BukkitTask refreshTask;
 
     @Override
     public void onEnable() {
@@ -19,9 +20,18 @@ public final class OurWorldActivityCore extends JavaPlugin {
         activityService = new ActivityService();
 
         activityListener = new ActivityListener(this);
+
         getServer().getPluginManager().registerEvents(
                 activityListener,
                 this
+        );
+
+        // Обновляем активные интерфейсы каждые 5 тиков.
+        refreshTask = getServer().getScheduler().runTaskTimer(
+                this,
+                activityListener::refreshActiveInventories,
+                5L,
+                5L
         );
 
         if (getCommand("owactivity") != null) {
@@ -33,6 +43,11 @@ public final class OurWorldActivityCore extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (refreshTask != null) {
+            refreshTask.cancel();
+            refreshTask = null;
+        }
+
         if (activityService != null) {
             activityService.clear();
         }
