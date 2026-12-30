@@ -10,12 +10,19 @@ public final class OurWorldActivityCore extends JavaPlugin {
     private static OurWorldActivityCore instance;
 
     private ActivityService activityService;
+    private ActivityListener activityListener;
 
     @Override
     public void onEnable() {
         instance = this;
 
         activityService = new ActivityService();
+
+        activityListener = new ActivityListener(this);
+        getServer().getPluginManager().registerEvents(
+                activityListener,
+                this
+        );
 
         if (getCommand("owactivity") != null) {
             getCommand("owactivity").setExecutor(this::handleCommand);
@@ -28,9 +35,10 @@ public final class OurWorldActivityCore extends JavaPlugin {
     public void onDisable() {
         if (activityService != null) {
             activityService.clear();
-            activityService = null;
         }
 
+        activityListener = null;
+        activityService = null;
         instance = null;
 
         getLogger().info("OurWorldActivityCore disabled.");
@@ -50,7 +58,6 @@ public final class OurWorldActivityCore extends JavaPlugin {
             String label,
             String[] args
     ) {
-        // Логика административных команд будет добавлена позже.
         return true;
     }
 }
