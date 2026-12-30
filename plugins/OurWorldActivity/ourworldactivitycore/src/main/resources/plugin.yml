@@ -1,0 +1,17 @@
+name: OurWorldActivityCore
+version: 1.0.0
+main: com.ourworld.activity.core.OurWorldActivityCore
+api-version: '26.1'
+description: Core system for OurWorldActivity
+author: OUR WORLD
+
+commands:
+  owactivity:
+    description: OurWorldActivity administration
+    usage: /owactivity reload
+    permission: ourworldactivity.admin
+
+permissions:
+  ourworldactivity.admin:
+    description: Allows administration of OurWorldActivity
+    default: op
