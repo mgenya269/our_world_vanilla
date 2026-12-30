@@ -4,6 +4,7 @@ package com.ourworld.activity.visuals;
 import com.ourworld.activity.core.ActivityService;
 import com.ourworld.activity.core.ActivitySnapshot;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -14,6 +15,7 @@ public final class OurWorldActivityVisuals extends JavaPlugin {
 
     private ActivityVisualManager visualManager;
     private ActivityService activityService;
+    private BukkitTask movementTask;
 
     private Consumer<ActivitySnapshot> snapshotListener;
     private Consumer<UUID> closeListener;
@@ -22,13 +24,38 @@ public final class OurWorldActivityVisuals extends JavaPlugin {
     public void onEnable() {
         instance = this;
 
-        OurWorldActivityCoreBridge.connect(this);
+        try {
+            OurWorldActivityCoreBridge.connect(this);
+        } catch (Exception exception) {
+            getLogger().severe(
+                    "Could not connect to OurWorldActivityCore: "
+                            + exception.getMessage()
+            );
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        movementTask = getServer().getScheduler().runTaskTimer(
+                this,
+                () -> {
+                    if (visualManager != null) {
+                        visualManager.tick();
+                    }
+                },
+                1L,
+                2L
+        );
 
         getLogger().info("OurWorldActivityVisuals enabled.");
     }
 
     @Override
     public void onDisable() {
+        if (movementTask != null) {
+            movementTask.cancel();
+            movementTask = null;
+        }
+
         if (activityService != null) {
             if (snapshotListener != null) {
                 activityService.removeSnapshotListener(snapshotListener);
@@ -47,7 +74,6 @@ public final class OurWorldActivityVisuals extends JavaPlugin {
         activityService = null;
         snapshotListener = null;
         closeListener = null;
-
         instance = null;
 
         getLogger().info("OurWorldActivityVisuals disabled.");
