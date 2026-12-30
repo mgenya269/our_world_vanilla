@@ -20,9 +20,15 @@ import java.util.UUID;
 
 public final class ActivityVisualManager {
 
+    private static final double MOVE_THRESHOLD_SQUARED = 0.0004;
+    private static final float ROTATION_THRESHOLD = 0.5f;
+
     private final OurWorldActivityVisuals plugin;
 
     private final Map<UUID, Map<String, SlotDisplay>> displays =
+            new HashMap<>();
+
+    private final Map<UUID, Anchor> lastAnchors =
             new HashMap<>();
 
     public ActivityVisualManager(OurWorldActivityVisuals plugin) {
@@ -30,7 +36,9 @@ public final class ActivityVisualManager {
     }
 
     public void update(ActivitySnapshot snapshot) {
-        Player owner = plugin.getServer().getPlayer(snapshot.getPlayerId());
+        Player owner = plugin.getServer().getPlayer(
+                snapshot.getPlayerId()
+        );
 
         if (owner == null || !owner.isOnline()) {
             remove(snapshot.getPlayerId());
@@ -52,7 +60,10 @@ public final class ActivityVisualManager {
                 continue;
             }
 
-            String key = slot.getSection() + ":" + slot.getSlotIndex();
+            String key = slot.getSection()
+                    + ":"
+                    + slot.getSlotIndex();
+
             activeKeys.add(key);
 
             ItemStack item = slot.getItem();
@@ -62,15 +73,21 @@ public final class ActivityVisualManager {
                     current == null
                     || !current.item.isSimilar(item)
                     || current.item.getAmount() != item.getAmount()
-                    || !current.inventoryType.equals(inventoryType);
+                    || !current.inventoryType.equals(inventoryType)
+                    || !current.itemDisplay.isValid()
+                    || !current.countDisplay.isValid();
 
             if (needsReplacement) {
                 if (current != null) {
                     current.remove();
                 }
 
-                SlotDisplay created =
-                        createDisplay(owner, slot, item, inventoryType);
+                SlotDisplay created = createDisplay(
+                        owner,
+                        slot,
+                        item,
+                        inventoryType
+                );
 
                 playerDisplays.put(key, created);
             }
@@ -87,6 +104,7 @@ public final class ActivityVisualManager {
 
         if (playerDisplays.isEmpty()) {
             displays.remove(owner.getUniqueId());
+            lastAnchors.remove(owner.getUniqueId());
         }
     }
 
@@ -97,6 +115,7 @@ public final class ActivityVisualManager {
             String inventoryType
     ) {
         World world = owner.getWorld();
+
         Location location = getSlotLocation(
                 owner,
                 slot,
@@ -157,21 +176,34 @@ public final class ActivityVisualManager {
             Map<String, SlotDisplay> playerDisplays =
                     displays.get(playerId);
 
-            if (playerDisplays == null) {
+            if (playerDisplays == null || playerDisplays.isEmpty()) {
+                remove(playerId);
                 continue;
             }
 
-            boolean wrongWorld = false;
+            boolean invalidDisplay = false;
 
             for (SlotDisplay display : playerDisplays.values()) {
-                if (!display.itemDisplay.getWorld().equals(owner.getWorld())) {
-                    wrongWorld = true;
+                if (!display.itemDisplay.isValid()
+                        || !display.countDisplay.isValid()
+                        || !display.itemDisplay.getWorld()
+                        .equals(owner.getWorld())
+                        || !display.countDisplay.getWorld()
+                        .equals(owner.getWorld())) {
+                    invalidDisplay = true;
                     break;
                 }
             }
 
-            if (wrongWorld) {
+            if (invalidDisplay) {
                 remove(playerId);
+                continue;
+            }
+
+            Location currentLocation = owner.getLocation();
+            Anchor previous = lastAnchors.get(playerId);
+
+            if (!hasMovedOrTurned(previous, currentLocation)) {
                 continue;
             }
 
@@ -188,7 +220,51 @@ public final class ActivityVisualManager {
                         getCountLocation(owner, location)
                 );
             }
+
+            lastAnchors.put(
+                    playerId,
+                    new Anchor(currentLocation)
+            );
         }
+    }
+
+    private boolean hasMovedOrTurned(
+            Anchor previous,
+            Location current
+    ) {
+        if (previous == null) {
+            return true;
+        }
+
+        if (!previous.worldId.equals(current.getWorld().getUID())) {
+            return true;
+        }
+
+        double dx = current.getX() - previous.x;
+        double dy = current.getY() - previous.y;
+        double dz = current.getZ() - previous.z;
+
+        double distanceSquared =
+                dx * dx + dy * dy + dz * dz;
+
+        if (distanceSquared > MOVE_THRESHOLD_SQUARED) {
+            return true;
+        }
+
+        return angleDifference(
+                previous.yaw,
+                current.getYaw()
+        ) >= ROTATION_THRESHOLD;
+    }
+
+    private float angleDifference(float first, float second) {
+        float difference = Math.abs(first - second) % 360.0f;
+
+        if (difference > 180.0f) {
+            difference = 360.0f - difference;
+        }
+
+        return difference;
     }
 
     private void updateCount(
@@ -270,6 +346,8 @@ public final class ActivityVisualManager {
         Map<String, SlotDisplay> playerDisplays =
                 displays.remove(playerId);
 
+        lastAnchors.remove(playerId);
+
         if (playerDisplays == null) {
             return;
         }
@@ -282,6 +360,25 @@ public final class ActivityVisualManager {
     public void clear() {
         for (UUID playerId : Set.copyOf(displays.keySet())) {
             remove(playerId);
+        }
+
+        lastAnchors.clear();
+    }
+
+    private static final class Anchor {
+
+        private final UUID worldId;
+        private final double x;
+        private final double y;
+        private final double z;
+        private final float yaw;
+
+        private Anchor(Location location) {
+            this.worldId = location.getWorld().getUID();
+            this.x = location.getX();
+            this.y = location.getY();
+            this.z = location.getZ();
+            this.yaw = location.getYaw();
         }
     }
 
