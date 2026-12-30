@@ -1,0 +1,9 @@
+name: OurWorldActivityVisuals
+version: 1.0.0
+main: com.ourworld.activity.visuals.OurWorldActivityVisuals
+api-version: '26.1'
+description: Visual inventory display for OurWorldActivity
+author: OUR WORLD
+
+depend:
+  - OurWorldActivityCore
