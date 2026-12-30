@@ -305,30 +305,44 @@ public final class ActivityVisualManager {
             Map.Entry<String, SlotDisplay> entry = iterator.next();
 
             SlotDisplay display = entry.getValue();
-
-            if (display.itemDisplay.isValid()
-                    && display.itemDisplay.getWorld()
-                    .equals(owner.getWorld())) {
-                continue;
-            }
-
-            display.remove();
-
             ActivitySlot slot = currentSlots.get(entry.getKey());
 
             if (slot == null || slot.isEmpty()) {
+                display.remove();
                 iterator.remove();
                 continue;
             }
 
-            entry.setValue(
-                    createDisplay(
-                            owner,
-                            slot,
-                            slot.getItem(),
-                            snapshot.getInventoryType()
-                    )
-            );
+            if (!display.itemDisplay.isValid()
+                    || !display.itemDisplay.getWorld()
+                    .equals(owner.getWorld())) {
+
+                display.remove();
+
+                entry.setValue(
+                        createDisplay(
+                                owner,
+                                slot,
+                                slot.getItem(),
+                                snapshot.getInventoryType()
+                        )
+                );
+
+                continue;
+            }
+
+            // Синхронизируем предмет и восстанавливаем
+            // счётчик независимо от ItemDisplay.
+            display.slot = slot;
+
+            ItemStack currentItem = slot.getItem();
+
+            if (!display.item.equals(currentItem)) {
+                display.itemDisplay.setItemStack(currentItem);
+                display.item = currentItem.clone();
+            }
+
+            updateCount(owner, display, currentItem);
         }
     }
 
