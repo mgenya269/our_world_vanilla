@@ -1,3 +1,4 @@
+
 package com.ourworld.activity.core;
 
 import org.bukkit.Bukkit;
@@ -27,7 +28,6 @@ public final class ActivityListener implements Listener {
 
     private final OurWorldActivityCore plugin;
 
-    // Активные интерфейсы, в которых игрок уже взаимодействовал с предметами.
     private final Map<UUID, TrackedInventory> trackedInventories =
             new HashMap<>();
 
@@ -75,29 +75,30 @@ public final class ActivityListener implements Listener {
             return;
         }
 
-        if (!hasItem(event.getOldCursor())) {
-            return;
+        if (hasItem(event.getOldCursor())) {
+            activateTracking(player, event.getView());
         }
-
-        activateTracking(player, event.getView());
     }
 
     private boolean hasItem(ItemStack item) {
         return item != null && !item.getType().isAir();
     }
 
-    private void activateTracking(Player player, InventoryView view) {
+    private void activateTracking(
+            Player player,
+            InventoryView view
+    ) {
         UUID playerId = player.getUniqueId();
+
+        Inventory top = view.getTopInventory();
+        InventoryType type = view.getType();
 
         trackedInventories.put(
                 playerId,
-                new TrackedInventory(
-                        view.getTopInventory(),
-                        view.getType()
-                )
+                new TrackedInventory(top, type)
         );
 
-        scheduleSnapshot(player, view.getTopInventory(), view.getType());
+        scheduleSnapshot(player, top, type);
     }
 
     private void scheduleSnapshot(
@@ -133,11 +134,6 @@ public final class ActivityListener implements Listener {
         });
     }
 
-    /**
-     * Вызывается периодически из главного класса Core.
-     * Обновляет только те интерфейсы, которые уже активированы
-     * взаимодействием игрока с предметами.
-     */
     public void refreshActiveInventories() {
         Iterator<Map.Entry<UUID, TrackedInventory>> iterator =
                 trackedInventories.entrySet().iterator();
@@ -178,6 +174,7 @@ public final class ActivityListener implements Listener {
         List<ActivitySlot> slots = new ArrayList<>();
 
         InventoryType type = view.getType();
+        Inventory top = view.getTopInventory();
         PlayerInventory inventory = player.getInventory();
 
         if (type == InventoryType.CRAFTING) {
@@ -192,9 +189,11 @@ public final class ActivityListener implements Listener {
         addArmor(inventory, slots);
         addOffhand(inventory, slots);
 
+        String layoutType = type.name() + ":" + top.getSize();
+
         return new ActivitySnapshot(
                 player.getUniqueId(),
-                type.name(),
+                layoutType,
                 slots,
                 0
         );
