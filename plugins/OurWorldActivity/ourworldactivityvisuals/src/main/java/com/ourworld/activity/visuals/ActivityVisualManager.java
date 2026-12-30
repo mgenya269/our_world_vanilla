@@ -196,7 +196,15 @@ public final class ActivityVisualManager {
             }
 
             if (invalidDisplay) {
+                ActivitySnapshot snapshot =
+                        plugin.getActivitySnapshot(playerId);
+
                 remove(playerId);
+
+                if (snapshot != null) {
+                    update(snapshot);
+                }
+
                 continue;
             }
 
