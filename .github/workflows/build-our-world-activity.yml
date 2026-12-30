@@ -1,0 +1,45 @@
+
+name: Build OurWorldActivity
+
+on:
+  push:
+    paths:
+      - 'plugins/OurWorldActivity/**'
+      - '.github/workflows/build-our-world-activity.yml'
+  pull_request:
+    paths:
+      - 'plugins/OurWorldActivity/**'
+      - '.github/workflows/build-our-world-activity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+          cache-dependency-path: plugins/OurWorldActivity/pom.xml
+
+      - name: Build plugins
+        run: mvn -B -f plugins/OurWorldActivity/pom.xml clean package
+
+      - name: Upload plugin JAR files
+        uses: actions/upload-artifact@v4
+        with:
+          name: OurWorldActivity-JARs
+          path: |
+            plugins/OurWorldActivity/ourworldactivitycore/target/ourworldactivitycore-1.0.0.jar
+            plugins/OurWorldActivity/ourworldactivityvisuals/target/ourworldactivityvisuals-1.0.0.jar
+          if-no-files-found: error
+          retention-days: 30
