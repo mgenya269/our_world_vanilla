@@ -32,7 +32,7 @@ public final class InventorySlotLayout {
             case "ARMOR" ->
                     new Vector(
                             -1.35,
-                            0.75 - slotIndex * SLOT_GAP,
+                            -0.15 + slotIndex * SLOT_GAP,
                             0
                     );
 
@@ -173,22 +173,23 @@ public final class InventorySlotLayout {
             case "ENCHANTING" ->
                     new Vector(0.35, 0.35, 0);
 
-            case "BEACON" ->
+            case "BEACON",
+                 "LECTERN",
+                 "JUKEBOX",
+                 "COMPOSTER",
+                 "DECORATED_POT" ->
                     new Vector(0, 0, 0);
 
-            case "LECTERN" ->
-                    new Vector(0, 0, 0);
+            case "CHISELED_BOOKSHELF" ->
+                    grid(slot, 3, 0, 0);
 
-            case "JUKEBOX" ->
-                    new Vector(0, 0, 0);
-
-            case "COMPOSTER" ->
-                    new Vector(0, 0, 0);
-
-            case "DECORATED_POT" ->
-                    new Vector(0, 0, 0);
+            case "SHELF" ->
+                    grid(slot, 3, 0, 0);
 
             case "PLAYER" ->
+                    grid(slot, 9, 0, 0);
+
+            case "CREATIVE" ->
                     grid(slot, 9, 0, 0);
 
             default ->
