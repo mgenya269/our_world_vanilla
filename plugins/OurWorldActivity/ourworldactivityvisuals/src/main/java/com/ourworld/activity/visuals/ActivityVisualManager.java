@@ -206,7 +206,15 @@ public final class ActivityVisualManager {
     private double resolvePanelDistance(Location eye, Vector forward, Vector right, Vector up) {
         World world = eye.getWorld();
         double nearest = DEFAULT_DISTANCE + OBSTACLE_CLEARANCE;
-        double[][] samples = {{0, 0}, {-1.40, -1.00}, {-1.40, 1.00}, {1.40, -1.00}, {1.40, 1.00}, {-1.40, 0}, {1.40, 0}, {0, -1.00}, {0, 1.00}};
+        // The panel may extend below eye level (a double chest plus the
+        // player's inventory can reach roughly 2.7 blocks down). Sample the
+        // full expected panel rectangle, not only the area around the eyes.
+        double[][] samples = {
+                {0, -0.95}, {-1.50, -2.80}, {-1.50, 0.90},
+                {1.50, -2.80}, {1.50, 0.90},
+                {-1.50, -0.95}, {1.50, -0.95},
+                {0, -2.80}, {0, 0.90}
+        };
         for (double[] sample : samples) {
             Location start = eye.clone().add(right.clone().multiply(sample[0])).add(up.clone().multiply(sample[1]));
             RayTraceResult hit = world.rayTraceBlocks(start, forward, 3.0, FluidCollisionMode.NEVER, true);

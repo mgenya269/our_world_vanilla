@@ -20,6 +20,8 @@ public final class InventorySlotLayout {
             case "TARGET_MAIN" -> grid(slot, 9, 0, -0.85);
             case "TARGET_ARMOR" -> new Vector(-1.35, -0.10 + slot * GAP, 0);
             case "TARGET_OFFHAND" -> new Vector(1.35, -0.10, 0);
+            case "TARGET_BODY", "BODY" -> new Vector(1.35, -0.48, 0);
+            case "TARGET_SADDLE", "SADDLE" -> new Vector(1.35, -0.82, 0);
             case "CURSOR" -> new Vector(1.38, 0.75, 0);
             case "RESULT" -> result(type);
             case "CRAFTING" -> crafting(type, slot);
