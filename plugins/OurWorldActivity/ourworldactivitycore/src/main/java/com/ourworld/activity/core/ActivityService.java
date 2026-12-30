@@ -26,11 +26,20 @@ public final class ActivityService {
             return;
         }
 
+        UUID playerId = snapshot.getPlayerId();
+
+        ActivitySnapshot previous = activeSnapshots.get(playerId);
+
+        // Не публикуем снимок, если содержимое не изменилось.
+        if (snapshot.hasSameContents(previous)) {
+            return;
+        }
+
         ActivitySnapshot updated = snapshot.withRevision(
                 revisionCounter.incrementAndGet()
         );
 
-        activeSnapshots.put(updated.getPlayerId(), updated);
+        activeSnapshots.put(playerId, updated);
 
         for (Consumer<ActivitySnapshot> listener : snapshotListeners) {
             listener.accept(updated);
@@ -61,13 +70,17 @@ public final class ActivityService {
         return Map.copyOf(activeSnapshots);
     }
 
-    public void addSnapshotListener(Consumer<ActivitySnapshot> listener) {
+    public void addSnapshotListener(
+            Consumer<ActivitySnapshot> listener
+    ) {
         if (listener != null) {
             snapshotListeners.addIfAbsent(listener);
         }
     }
 
-    public void removeSnapshotListener(Consumer<ActivitySnapshot> listener) {
+    public void removeSnapshotListener(
+            Consumer<ActivitySnapshot> listener
+    ) {
         snapshotListeners.remove(listener);
     }
 
