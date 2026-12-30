@@ -13,6 +13,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.InventoryType;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +40,10 @@ public final class ActivityListener implements Listener {
         }
     }
 
-    private void scheduleSnapshot(Player player, InventoryView originalView) {
+    private void scheduleSnapshot(
+            Player player,
+            InventoryView originalView
+    ) {
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) {
                 return;
@@ -52,11 +56,10 @@ public final class ActivityListener implements Listener {
                 return;
             }
 
-            ActivitySnapshot snapshot = createSnapshot(player, currentView);
+            ActivitySnapshot snapshot =
+                    createSnapshot(player, currentView);
 
-            if (snapshot != null) {
-                plugin.getActivityService().publish(snapshot);
-            }
+            plugin.getActivityService().publish(snapshot);
         });
     }
 
@@ -67,53 +70,18 @@ public final class ActivityListener implements Listener {
         List<ActivitySlot> slots = new ArrayList<>();
 
         InventoryType type = view.getType();
-        int topSize = view.getTopInventory().getSize();
+        PlayerInventory inventory = player.getInventory();
 
-        for (int rawSlot = 0; rawSlot < view.countSlots(); rawSlot++) {
-            ItemStack item = view.getItem(rawSlot);
-
-            if (rawSlot < topSize) {
-                if (type == InventoryType.CRAFTING) {
-                    if (rawSlot == 0) {
-                        slots.add(new ActivitySlot(
-                                "RESULT", 0, item
-                        ));
-                    } else {
-                        slots.add(new ActivitySlot(
-                                "CRAFTING", rawSlot - 1, item
-                        ));
-                    }
-                } else {
-                    slots.add(new ActivitySlot(
-                            "TOP", rawSlot, item
-                    ));
-                }
-
-                continue;
-            }
-
-            int localSlot = view.convertSlot(rawSlot);
-            String section;
-            int slotIndex;
-
-            if (localSlot >= 0 && localSlot <= 8) {
-                section = "HOTBAR";
-                slotIndex = localSlot;
-            } else if (localSlot >= 9 && localSlot <= 35) {
-                section = "PLAYER_MAIN";
-                slotIndex = localSlot - 9;
-            } else if (localSlot >= 36 && localSlot <= 39) {
-                section = "ARMOR";
-                slotIndex = localSlot - 36;
-            } else if (localSlot == 40) {
-                section = "OFFHAND";
-                slotIndex = 0;
-            } else {
-                continue;
-            }
-
-            slots.add(new ActivitySlot(section, slotIndex, item));
+        if (type == InventoryType.CRAFTING) {
+            addCraftingResult(view, slots);
+            addPlayerCraftingGrid(view, slots);
+        } else {
+            addTopInventory(view, slots);
         }
+
+        addPlayerStorage(inventory, slots);
+        addArmor(inventory, slots);
+        addOffhand(inventory, slots);
 
         return new ActivitySnapshot(
                 player.getUniqueId(),
@@ -121,6 +89,94 @@ public final class ActivityListener implements Listener {
                 slots,
                 0
         );
+    }
+
+    private void addTopInventory(
+            InventoryView view,
+            List<ActivitySlot> slots
+    ) {
+        int size = view.getTopInventory().getSize();
+
+        for (int slot = 0; slot < size; slot++) {
+            slots.add(new ActivitySlot(
+                    "TOP",
+                    slot,
+                    view.getTopInventory().getItem(slot)
+            ));
+        }
+    }
+
+    private void addCraftingResult(
+            InventoryView view,
+            List<ActivitySlot> slots
+    ) {
+        slots.add(new ActivitySlot(
+                "RESULT",
+                0,
+                view.getTopInventory().getItem(0)
+        ));
+    }
+
+    private void addPlayerCraftingGrid(
+            InventoryView view,
+            List<ActivitySlot> slots
+    ) {
+        for (int slot = 1; slot <= 4; slot++) {
+            slots.add(new ActivitySlot(
+                    "CRAFTING",
+                    slot - 1,
+                    view.getTopInventory().getItem(slot)
+            ));
+        }
+    }
+
+    private void addPlayerStorage(
+            PlayerInventory inventory,
+            List<ActivitySlot> slots
+    ) {
+        ItemStack[] contents = inventory.getStorageContents();
+
+        for (int slot = 0; slot < contents.length; slot++) {
+            if (slot < 9) {
+                slots.add(new ActivitySlot(
+                        "HOTBAR",
+                        slot,
+                        contents[slot]
+                ));
+            } else {
+                slots.add(new ActivitySlot(
+                        "PLAYER_MAIN",
+                        slot - 9,
+                        contents[slot]
+                ));
+            }
+        }
+    }
+
+    private void addArmor(
+            PlayerInventory inventory,
+            List<ActivitySlot> slots
+    ) {
+        ItemStack[] armor = inventory.getArmorContents();
+
+        for (int slot = 0; slot < armor.length; slot++) {
+            slots.add(new ActivitySlot(
+                    "ARMOR",
+                    slot,
+                    armor[slot]
+            ));
+        }
+    }
+
+    private void addOffhand(
+            PlayerInventory inventory,
+            List<ActivitySlot> slots
+    ) {
+        slots.add(new ActivitySlot(
+                "OFFHAND",
+                0,
+                inventory.getItemInOffHand()
+        ));
     }
 
     @EventHandler
@@ -132,11 +188,15 @@ public final class ActivityListener implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        plugin.getActivityService().remove(event.getPlayer().getUniqueId());
+        plugin.getActivityService().remove(
+                event.getPlayer().getUniqueId()
+        );
     }
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        plugin.getActivityService().remove(event.getPlayer().getUniqueId());
+        plugin.getActivityService().remove(
+                event.getPlayer().getUniqueId()
+        );
     }
 }
