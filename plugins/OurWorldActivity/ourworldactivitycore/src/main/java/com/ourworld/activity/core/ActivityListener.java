@@ -27,24 +27,16 @@ public final class ActivityListener implements Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) {
-            return;
+        if (event.getWhoClicked() instanceof Player player) {
+            scheduleSnapshot(player, event.getView());
         }
-
-        InventoryView view = event.getView();
-
-        scheduleSnapshot(player, view);
     }
 
     @EventHandler
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (!(event.getWhoClicked() instanceof Player player)) {
-            return;
+        if (event.getWhoClicked() instanceof Player player) {
+            scheduleSnapshot(player, event.getView());
         }
-
-        InventoryView view = event.getView();
-
-        scheduleSnapshot(player, view);
     }
 
     private void scheduleSnapshot(Player player, InventoryView originalView) {
@@ -55,7 +47,8 @@ public final class ActivityListener implements Listener {
 
             InventoryView currentView = player.getOpenInventory();
 
-            if (currentView.getTopInventory() != originalView.getTopInventory()) {
+            if (currentView.getTopInventory()
+                    != originalView.getTopInventory()) {
                 return;
             }
 
@@ -67,7 +60,10 @@ public final class ActivityListener implements Listener {
         });
     }
 
-    private ActivitySnapshot createSnapshot(Player player, InventoryView view) {
+    private ActivitySnapshot createSnapshot(
+            Player player,
+            InventoryView view
+    ) {
         List<ActivitySlot> slots = new ArrayList<>();
 
         InventoryType type = view.getType();
@@ -77,40 +73,46 @@ public final class ActivityListener implements Listener {
             ItemStack item = view.getItem(rawSlot);
 
             if (rawSlot < topSize) {
-                String section = getTopSection(type, rawSlot);
+                if (type == InventoryType.CRAFTING) {
+                    if (rawSlot == 0) {
+                        slots.add(new ActivitySlot(
+                                "RESULT", 0, item
+                        ));
+                    } else {
+                        slots.add(new ActivitySlot(
+                                "CRAFTING", rawSlot - 1, item
+                        ));
+                    }
+                } else {
+                    slots.add(new ActivitySlot(
+                            "TOP", rawSlot, item
+                    ));
+                }
 
-                slots.add(new ActivitySlot(
-                        section,
-                        rawSlot,
-                        item
-                ));
+                continue;
+            }
+
+            int localSlot = view.convertSlot(rawSlot);
+            String section;
+            int slotIndex;
+
+            if (localSlot >= 0 && localSlot <= 8) {
+                section = "HOTBAR";
+                slotIndex = localSlot;
+            } else if (localSlot >= 9 && localSlot <= 35) {
+                section = "PLAYER_MAIN";
+                slotIndex = localSlot - 9;
+            } else if (localSlot >= 36 && localSlot <= 39) {
+                section = "ARMOR";
+                slotIndex = localSlot - 36;
+            } else if (localSlot == 40) {
+                section = "OFFHAND";
+                slotIndex = 0;
             } else {
-                int localSlot = view.convertSlot(rawSlot);
-
-                String section = localSlot < 9
-                        ? "HOTBAR"
-                        : "PLAYER_MAIN";
-
-                slots.add(new ActivitySlot(
-                        section,
-                        localSlot,
-                        item
-                ));
-            }
-        }
-
-        if (type == InventoryType.CRAFTING) {
-            ItemStack[] armor = player.getInventory().getArmorContents();
-
-            for (int i = 0; i < armor.length; i++) {
-                slots.add(new ActivitySlot("ARMOR", i, armor[i]));
+                continue;
             }
 
-            slots.add(new ActivitySlot(
-                    "OFFHAND",
-                    0,
-                    player.getInventory().getItemInOffHand()
-            ));
+            slots.add(new ActivitySlot(section, slotIndex, item));
         }
 
         return new ActivitySnapshot(
@@ -119,14 +121,6 @@ public final class ActivityListener implements Listener {
                 slots,
                 0
         );
-    }
-
-    private String getTopSection(InventoryType type, int rawSlot) {
-        if (type == InventoryType.CRAFTING) {
-            return rawSlot == 0 ? "RESULT" : "CRAFTING";
-        }
-
-        return "TOP";
     }
 
     @EventHandler
