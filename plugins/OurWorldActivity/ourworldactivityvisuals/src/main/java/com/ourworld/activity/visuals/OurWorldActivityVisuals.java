@@ -103,6 +103,14 @@ public final class OurWorldActivityVisuals extends JavaPlugin {
         activityService.addCloseListener(closeListener);
     }
 
+    ActivitySnapshot getActivitySnapshot(UUID playerId) {
+        if (activityService == null) {
+            return null;
+        }
+
+        return activityService.getSnapshot(playerId);
+    }
+
     public ActivityVisualManager getVisualManager() {
         return visualManager;
     }
