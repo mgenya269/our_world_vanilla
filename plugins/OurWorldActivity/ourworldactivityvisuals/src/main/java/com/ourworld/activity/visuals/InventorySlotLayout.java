@@ -19,48 +19,121 @@ public final class InventorySlotLayout {
             return new Vector();
         }
 
-        if ("HOTBAR".equals(section)) {
-            return grid(slotIndex, 9, 0, -1.65);
-        }
+        return switch (section) {
+            case "HOTBAR" ->
+                    grid(slotIndex, 9, 0, -1.65);
 
-        if ("PLAYER_MAIN".equals(section)) {
-            return grid(slotIndex, 9, 0, -0.85);
-        }
+            case "PLAYER_MAIN" ->
+                    grid(slotIndex, 9, 0, -0.85);
 
-        if ("ARMOR".equals(section)) {
-            return new Vector(
-                    -1.35,
-                    0.75 - slotIndex * SLOT_GAP,
-                    0
-            );
-        }
+            case "ARMOR" ->
+                    new Vector(
+                            -1.35,
+                            0.75 - slotIndex * SLOT_GAP,
+                            0
+                    );
 
-        if ("OFFHAND".equals(section)) {
-            return new Vector(1.35, -0.15, 0);
-        }
+            case "OFFHAND" ->
+                    new Vector(1.35, -0.15, 0);
 
-        if ("RESULT".equals(section)) {
-            return switch (inventoryType) {
-                case "CRAFTING" ->
-                        new Vector(0.65, 0.25, 0);
+            case "RESULT" ->
+                    resultOffset(inventoryType);
 
-                case "WORKBENCH" ->
-                        new Vector(0.90, 0.25, 0);
+            case "CRAFTING" ->
+                    craftingOffset(inventoryType, slotIndex);
 
-                default ->
-                        new Vector(0.75, 0, 0);
-            };
-        }
+            case "INPUT" ->
+                    inputOffset(inventoryType, slotIndex);
 
-        if ("CRAFTING".equals(section)) {
-            return craftingOffset(inventoryType, slotIndex);
-        }
+            case "LAPIS" ->
+                    new Vector(0.55, 0.25, 0);
 
-        if ("TOP".equals(section)) {
-            return topOffset(inventoryType, slotIndex);
-        }
+            case "TOP" ->
+                    topOffset(inventoryType, slotIndex);
 
-        return new Vector();
+            default ->
+                    new Vector();
+        };
+    }
+
+    private static Vector resultOffset(String type) {
+        return switch (type) {
+            case "CRAFTING" ->
+                    new Vector(0.65, 0.25, 0);
+
+            case "WORKBENCH" ->
+                    new Vector(0.90, 0.25, 0);
+
+            case "ANVIL",
+                 "GRINDSTONE",
+                 "CARTOGRAPHY",
+                 "MERCHANT",
+                 "STONECUTTER",
+                 "LOOM" ->
+                    new Vector(0.75, 0, 0);
+
+            case "SMITHING" ->
+                    new Vector(0.90, 0, 0);
+
+            default ->
+                    new Vector(0.75, 0, 0);
+        };
+    }
+
+    private static Vector inputOffset(
+            String type,
+            int slot
+    ) {
+        return switch (type) {
+            case "ANVIL",
+                 "GRINDSTONE",
+                 "CARTOGRAPHY",
+                 "MERCHANT" ->
+                    new Vector(
+                            -0.45 + slot * 0.45,
+                            0,
+                            0
+                    );
+
+            case "SMITHING" ->
+                    new Vector(
+                            -0.65 + slot * 0.45,
+                            0,
+                            0
+                    );
+
+            case "STONECUTTER" ->
+                    new Vector(-0.45, 0, 0);
+
+            case "LOOM" ->
+                    new Vector(
+                            -0.55 + slot * 0.45,
+                            0,
+                            0
+                    );
+
+            case "ENCHANTING" ->
+                    new Vector(-0.45, 0, 0);
+
+            default ->
+                    grid(slot, 3, -0.35, 0);
+        };
+    }
+
+    private static Vector craftingOffset(
+            String type,
+            int slot
+    ) {
+        return switch (type) {
+            case "CRAFTING" ->
+                    grid(slot, 2, -0.35, 0.25);
+
+            case "WORKBENCH" ->
+                    grid(slot, 3, -0.35, 0.25);
+
+            default ->
+                    grid(slot, 3, -0.35, 0);
+        };
     }
 
     private static Vector topOffset(
@@ -90,41 +163,18 @@ public final class InventorySlotLayout {
             case "BREWING" ->
                     brewingOffset(slot);
 
+            case "ENCHANTING" ->
+                    new Vector(0, -0.55, 0);
+
             case "BEACON",
                  "LECTERN",
                  "JUKEBOX",
                  "COMPOSTER",
                  "DECORATED_POT" ->
-                    new Vector(0, 0, 0);
+                    new Vector();
 
             default ->
                     grid(slot, 3, 0, 0);
-        };
-    }
-
-    private static Vector craftingOffset(
-            String type,
-            int slot
-    ) {
-        return switch (type) {
-            case "CRAFTING" ->
-                    grid(slot, 2, -0.35, 0.25);
-
-            case "WORKBENCH" ->
-                    grid(slot, 3, -0.35, 0.25);
-
-            case "ANVIL",
-                 "GRINDSTONE",
-                 "CARTOGRAPHY",
-                 "SMITHING",
-                 "MERCHANT" ->
-                    grid(slot, 3, -0.35, 0);
-
-            case "ENCHANTING" ->
-                    grid(slot, 2, -0.35, 0);
-
-            default ->
-                    grid(slot, 3, -0.35, 0);
         };
     }
 
@@ -158,7 +208,11 @@ public final class InventorySlotLayout {
         int row = slot / columns;
 
         double width = (columns - 1) * SLOT_GAP;
-        double x = column * SLOT_GAP - width / 2.0 + centerX;
+
+        double x = column * SLOT_GAP
+                - width / 2.0
+                + centerX;
+
         double y = centerY - row * SLOT_GAP;
 
         return new Vector(x, y, 0);
