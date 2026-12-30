@@ -5,10 +5,10 @@ import com.ourworld.activity.core.ActivitySlot;
 import com.ourworld.activity.core.ActivitySnapshot;
 import org.bukkit.Location;
 import org.bukkit.World;
-import org.bukkit.entity.Entity;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
-import org.bukkit.entity.TextDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
@@ -38,43 +38,27 @@ public final class ActivityVisualManager {
         }
 
         Map<String, SlotDisplay> playerDisplays =
-                displays.computeIfAbsent(
-                        owner.getUniqueId(),
-                        ignored -> new HashMap<>()
-                );
+                displays.computeIfAbsent(owner.getUniqueId(),
+                        ignored -> new HashMap<>());
 
         Set<String> activeKeys = new HashSet<>();
 
         for (ActivitySlot slot : snapshot.getSlots()) {
-            if (slot.isEmpty()) {
-                continue;
-            }
+            if (slot.isEmpty()) continue;
 
             String key = slot.getSection() + ":" + slot.getSlotIndex();
             activeKeys.add(key);
 
             ItemStack item = slot.getItem();
-            Location location = getSlotLocation(owner, slot);
-
             SlotDisplay current = playerDisplays.get(key);
 
-            if (current == null || current.item.getType() != item.getType()
-                    || !current.item.isSimilar(item)
+            if (current == null || !current.item.isSimilar(item)
                     || current.item.getAmount() != item.getAmount()) {
 
-                if (current != null) {
-                    current.remove();
-                }
+                if (current != null) current.remove();
 
-                current = createDisplay(owner, location, item);
+                current = createDisplay(owner, slot, item);
                 playerDisplays.put(key, current);
-
-            } else {
-                current.item = item.clone();
-                current.itemDisplay.setItemStack(item);
-                current.itemDisplay.teleport(location);
-
-                updateCount(current, item);
             }
         }
 
@@ -93,10 +77,11 @@ public final class ActivityVisualManager {
 
     private SlotDisplay createDisplay(
             Player owner,
-            Location location,
+            ActivitySlot slot,
             ItemStack item
     ) {
         World world = owner.getWorld();
+        Location location = getSlotLocation(owner, slot);
 
         ItemDisplay itemDisplay = world.spawn(
                 location,
@@ -104,25 +89,18 @@ public final class ActivityVisualManager {
                 entity -> {
                     entity.setItemStack(item);
                     entity.setItemDisplayTransform(
-                            ItemDisplay.ItemDisplayTransform.GUI
-                    );
-                    entity.setBillboard(
-                            org.bukkit.entity.Display.Billboard.CENTER
-                    );
+                            ItemDisplay.ItemDisplayTransform.GUI);
+                    entity.setBillboard(Display.Billboard.CENTER);
                     entity.setPersistent(false);
                     entity.setViewRange(1.0f);
                 }
         );
 
-        owner.hideEntity(plugin, itemDisplay);
-
         TextDisplay countDisplay = world.spawn(
-                location.clone().add(0.13, -0.13, 0),
+                location,
                 TextDisplay.class,
                 entity -> {
-                    entity.setBillboard(
-                            org.bukkit.entity.Display.Billboard.CENTER
-                    );
+                    entity.setBillboard(Display.Billboard.CENTER);
                     entity.setPersistent(false);
                     entity.setViewRange(1.0f);
                     entity.setShadowed(false);
@@ -130,24 +108,49 @@ public final class ActivityVisualManager {
                 }
         );
 
+        owner.hideEntity(plugin, itemDisplay);
         owner.hideEntity(plugin, countDisplay);
 
-        SlotDisplay result = new SlotDisplay(itemDisplay, countDisplay);
-        result.item = item.clone();
+        SlotDisplay result = new SlotDisplay(
+                itemDisplay, countDisplay, slot, item.clone());
 
         updateCount(result, item);
-
         return result;
     }
 
-    private void updateCount(SlotDisplay display, ItemStack item) {
-        if (item.getAmount() > 1) {
-            display.countDisplay.setText(
-                    Integer.toString(item.getAmount())
-            );
-        } else {
-            display.countDisplay.setText("");
+    public void tick() {
+        for (UUID playerId : Set.copyOf(displays.keySet())) {
+            Player owner = plugin.getServer().getPlayer(playerId);
+
+            if (owner == null || !owner.isOnline()) {
+                remove(playerId);
+                continue;
+            }
+
+            Map<String, SlotDisplay> playerDisplays = displays.get(playerId);
+            if (playerDisplays == null) continue;
+
+            for (SlotDisplay display : playerDisplays.values()) {
+                if (!display.itemDisplay.getWorld().equals(owner.getWorld())) {
+                    remove(playerId);
+                    break;
+                }
+
+                Location location = getSlotLocation(owner, display.slot);
+
+                display.itemDisplay.teleport(location);
+                display.countDisplay.teleport(
+                        getCountLocation(owner, location));
+            }
         }
+    }
+
+    private void updateCount(SlotDisplay display, ItemStack item) {
+        display.countDisplay.setText(
+                item.getAmount() > 1
+                        ? Integer.toString(item.getAmount())
+                        : ""
+        );
     }
 
     private Location getSlotLocation(Player player, ActivitySlot slot) {
@@ -159,76 +162,84 @@ public final class ActivityVisualManager {
             forward = new Vector(0, 0, 1);
         }
 
-        Vector right = new Vector(
-                -forward.getZ(),
-                0,
-                forward.getX()
-        ).normalize();
-
-        double column;
-        double row;
-        double sectionHeight;
+        Vector right = new Vector(-forward.getZ(), 0, forward.getX())
+                .normalize();
 
         int index = slot.getSlotIndex();
+        double column;
+        double row;
+        double height;
 
         switch (slot.getSection()) {
             case "TOP" -> {
                 column = index % 9;
                 row = index / 9;
-                sectionHeight = 0.45;
+                height = 0.45;
             }
             case "PLAYER_MAIN" -> {
                 column = index % 9;
                 row = index / 9;
-                sectionHeight = -0.15;
+                height = -0.15;
             }
             case "HOTBAR" -> {
                 column = index;
                 row = 0;
-                sectionHeight = -0.85;
+                height = -0.85;
             }
             case "ARMOR" -> {
                 column = 0;
                 row = index;
-                sectionHeight = 0.1;
+                height = 0.1;
             }
             case "OFFHAND" -> {
                 column = 8;
                 row = 0;
-                sectionHeight = 0.1;
+                height = 0.1;
             }
             case "CRAFTING" -> {
                 column = index % 2;
                 row = index / 2;
-                sectionHeight = 0.5;
+                height = 0.5;
             }
             case "RESULT" -> {
                 column = 3;
                 row = 0;
-                sectionHeight = 0.5;
+                height = 0.5;
             }
             default -> {
                 column = index % 9;
                 row = index / 9;
-                sectionHeight = 0;
+                height = 0;
             }
         }
 
-        double x = (column - 4) * 0.24;
-        double y = 1.35 + sectionHeight - row * 0.24;
-
         Vector offset = forward.clone().multiply(1.35)
-                .add(right.clone().multiply(x));
+                .add(right.clone().multiply((column - 4) * 0.24));
 
-        return base.clone().add(offset).add(0, y, 0);
+        return base.clone().add(offset)
+                .add(0, 1.35 + height - row * 0.24, 0);
+    }
+
+    private Location getCountLocation(Player player, Location itemLocation) {
+        Vector direction = player.getLocation()
+                .getDirection().setY(0).normalize();
+
+        if (direction.lengthSquared() < 0.001) {
+            direction = new Vector(0, 0, 1);
+        }
+
+        Vector right = new Vector(-direction.getZ(), 0, direction.getX())
+                .normalize();
+
+        return itemLocation.clone()
+                .add(right.multiply(0.10))
+                .add(0, -0.10, 0);
     }
 
     public void remove(UUID playerId) {
         Map<String, SlotDisplay> playerDisplays = displays.remove(playerId);
 
-        if (playerDisplays == null) {
-            return;
-        }
+        if (playerDisplays == null) return;
 
         for (SlotDisplay display : playerDisplays.values()) {
             display.remove();
@@ -242,17 +253,21 @@ public final class ActivityVisualManager {
     }
 
     private static final class SlotDisplay {
-
         private final ItemDisplay itemDisplay;
         private final TextDisplay countDisplay;
-        private ItemStack item;
+        private final ActivitySlot slot;
+        private final ItemStack item;
 
         private SlotDisplay(
                 ItemDisplay itemDisplay,
-                TextDisplay countDisplay
+                TextDisplay countDisplay,
+                ActivitySlot slot,
+                ItemStack item
         ) {
             this.itemDisplay = itemDisplay;
             this.countDisplay = countDisplay;
+            this.slot = slot;
+            this.item = item;
         }
 
         private void remove() {
