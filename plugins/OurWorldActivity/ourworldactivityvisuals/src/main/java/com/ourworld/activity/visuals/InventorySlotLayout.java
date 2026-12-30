@@ -1,4 +1,3 @@
-
 package com.ourworld.activity.visuals;
 
 import org.bukkit.util.Vector;
@@ -19,6 +18,10 @@ public final class InventorySlotLayout {
             return new Vector();
         }
 
+        String type = inventoryType == null
+                ? ""
+                : inventoryType;
+
         return switch (section) {
             case "HOTBAR" ->
                     grid(slotIndex, 9, 0, -1.65);
@@ -37,19 +40,19 @@ public final class InventorySlotLayout {
                     new Vector(1.35, -0.15, 0);
 
             case "RESULT" ->
-                    resultOffset(inventoryType);
+                    resultOffset(type);
 
             case "CRAFTING" ->
-                    craftingOffset(inventoryType, slotIndex);
+                    craftingOffset(type, slotIndex);
 
             case "INPUT" ->
-                    inputOffset(inventoryType, slotIndex);
+                    inputOffset(type, slotIndex);
 
             case "LAPIS" ->
-                    new Vector(0.55, 0.25, 0);
+                    new Vector(0.35, 0.35, 0);
 
             case "TOP" ->
-                    topOffset(inventoryType, slotIndex);
+                    topOffset(type, slotIndex);
 
             default ->
                     new Vector();
@@ -67,13 +70,17 @@ public final class InventorySlotLayout {
             case "ANVIL",
                  "GRINDSTONE",
                  "CARTOGRAPHY",
-                 "MERCHANT",
-                 "STONECUTTER",
-                 "LOOM" ->
+                 "MERCHANT" ->
                     new Vector(0.75, 0, 0);
 
             case "SMITHING" ->
                     new Vector(0.90, 0, 0);
+
+            case "STONECUTTER" ->
+                    new Vector(0.55, 0, 0);
+
+            case "LOOM" ->
+                    new Vector(0.80, 0, 0);
 
             default ->
                     new Vector(0.75, 0, 0);
@@ -113,7 +120,7 @@ public final class InventorySlotLayout {
                     );
 
             case "ENCHANTING" ->
-                    new Vector(-0.45, 0, 0);
+                    new Vector(-0.35, 0, 0);
 
             default ->
                     grid(slot, 3, -0.35, 0);
@@ -164,38 +171,71 @@ public final class InventorySlotLayout {
                     brewingOffset(slot);
 
             case "ENCHANTING" ->
-                    new Vector(0, -0.55, 0);
+                    new Vector(0.35, 0.35, 0);
 
-            case "BEACON",
-                 "LECTERN",
-                 "JUKEBOX",
-                 "COMPOSTER",
-                 "DECORATED_POT" ->
-                    new Vector();
+            case "BEACON" ->
+                    new Vector(0, 0, 0);
+
+            case "LECTERN" ->
+                    new Vector(0, 0, 0);
+
+            case "JUKEBOX" ->
+                    new Vector(0, 0, 0);
+
+            case "COMPOSTER" ->
+                    new Vector(0, 0, 0);
+
+            case "DECORATED_POT" ->
+                    new Vector(0, 0, 0);
+
+            case "PLAYER" ->
+                    grid(slot, 9, 0, 0);
 
             default ->
-                    grid(slot, 3, 0, 0);
+                    compactRow(slot);
         };
     }
 
     private static Vector furnaceOffset(int slot) {
         return switch (slot) {
-            case 0 -> new Vector(0.75, 0, 0);
-            case 1 -> new Vector(-0.25, 0, 0);
-            case 2 -> new Vector(-0.25, -0.55, 0);
-            default -> new Vector();
+            case 0 ->
+                    new Vector(-0.45, 0.30, 0);
+
+            case 1 ->
+                    new Vector(-0.45, -0.35, 0);
+
+            case 2 ->
+                    new Vector(0.55, 0, 0);
+
+            default ->
+                    compactRow(slot);
         };
     }
 
     private static Vector brewingOffset(int slot) {
         return switch (slot) {
-            case 0 -> new Vector(0, 0.65, 0);
-            case 1 -> new Vector(-0.50, -0.20, 0);
-            case 2 -> new Vector(-0.17, -0.20, 0);
-            case 3 -> new Vector(0.17, -0.20, 0);
-            case 4 -> new Vector(0.50, -0.20, 0);
-            default -> new Vector();
+            case 0 ->
+                    new Vector(-0.40, -0.35, 0);
+
+            case 1 ->
+                    new Vector(0, -0.35, 0);
+
+            case 2 ->
+                    new Vector(0.40, -0.35, 0);
+
+            case 3 ->
+                    new Vector(0.35, 0.35, 0);
+
+            case 4 ->
+                    new Vector(-0.35, 0.35, 0);
+
+            default ->
+                    compactRow(slot);
         };
+    }
+
+    private static Vector compactRow(int slot) {
+        return grid(slot, 5, 0, 0);
     }
 
     private static Vector grid(
