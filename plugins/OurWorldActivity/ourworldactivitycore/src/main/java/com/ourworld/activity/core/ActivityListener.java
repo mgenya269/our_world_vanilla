@@ -107,7 +107,6 @@ public final class ActivityListener implements Listener {
 
         addPlayerStorage(playerInventory, slots);
         addArmor(playerInventory, slots);
-        addOffhand(playerInventory, slots);
         addExtra(playerInventory, slots);
 
         // The mouse-held stack is represented visually as its own slot; it is never modified.
@@ -179,10 +178,13 @@ public final class ActivityListener implements Listener {
                     else if (slot < 36) addSlot(slots, "TARGET_MAIN", slot - 9, item);
                     else if (slot < 40) addSlot(slots, "TARGET_ARMOR", slot - 36, item);
                     else if (slot == 40) addSlot(slots, "TARGET_OFFHAND", 0, item);
-                    else addSlot(slots, "TARGET_EXTRA", slot - 41, item);
+                    else if (slot == 41) addSlot(slots, "TARGET_BODY", 0, item);
+                    else if (slot == 42) addSlot(slots, "TARGET_SADDLE", 0, item);
+                    else addSlot(slots, "TOP", slot, item);
                 }
+                case CRAFTER -> addSlot(slots, "CRAFTING", slot, item);
                 case CHEST, BARREL, ENDER_CHEST, SHULKER_BOX,
-                     DISPENSER, DROPPER, HOPPER, CRAFTER,
+                     DISPENSER, DROPPER, HOPPER,
                      CHISELED_BOOKSHELF, SHELF, JUKEBOX, COMPOSTER,
                      DECORATED_POT, CREATIVE -> addSlot(slots, "TOP", slot, item);
                 default -> addSlot(slots, "TOP", slot, item);
@@ -207,13 +209,21 @@ public final class ActivityListener implements Listener {
         for (int slot = 0; slot < armor.length; slot++) addSlot(slots, "ARMOR", slot, armor[slot]);
     }
 
-    private void addOffhand(PlayerInventory inventory, List<ActivitySlot> slots) {
-        addSlot(slots, "OFFHAND", 0, inventory.getItemInOffHand());
-    }
-
     private void addExtra(PlayerInventory inventory, List<ActivitySlot> slots) {
+        // Paper's extra contents include the offhand, body and saddle slots.
+        // Read this array once so the offhand is not rendered twice.
         ItemStack[] extra = inventory.getExtraContents();
-        for (int slot = 0; slot < extra.length; slot++) addSlot(slots, "EXTRA", slot, extra[slot]);
+        for (int slot = 0; slot < extra.length; slot++) {
+            String section = switch (slot) {
+                case 0 -> "OFFHAND";
+                case 1 -> "BODY";
+                case 2 -> "SADDLE";
+                default -> "EXTRA";
+            };
+            addSlot(slots, section, 0, extra[slot]);
+        }
+        // Defensive fallback for non-standard PlayerInventory implementations.
+        if (extra.length == 0) addSlot(slots, "OFFHAND", 0, inventory.getItemInOffHand());
     }
 
     @EventHandler
