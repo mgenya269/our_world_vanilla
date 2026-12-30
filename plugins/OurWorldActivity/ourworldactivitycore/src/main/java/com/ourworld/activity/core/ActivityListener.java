@@ -1,4 +1,3 @@
-
 package com.ourworld.activity.core;
 
 import org.bukkit.Bukkit;
@@ -12,16 +11,25 @@ import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public final class ActivityListener implements Listener {
 
     private final OurWorldActivityCore plugin;
+
+    // Активные интерфейсы, в которых игрок уже взаимодействовал с предметами.
+    private final Map<UUID, TrackedInventory> trackedInventories =
+            new HashMap<>();
 
     public ActivityListener(OurWorldActivityCore plugin) {
         this.plugin = plugin;
@@ -39,7 +47,6 @@ public final class ActivityListener implements Listener {
         boolean hasItem = hasItem(event.getCurrentItem())
                 || hasItem(event.getCursor());
 
-        // Учитываем обмен с клавишами 1–9.
         int hotbarButton = event.getHotbarButton();
 
         if (!hasItem && hotbarButton >= 0) {
@@ -48,7 +55,6 @@ public final class ActivityListener implements Listener {
             );
         }
 
-        // Учитываем обмен со второй рукой.
         if (!hasItem) {
             hasItem = hasItem(
                     player.getInventory().getItemInOffHand()
@@ -56,7 +62,7 @@ public final class ActivityListener implements Listener {
         }
 
         if (hasItem) {
-            scheduleSnapshot(player, event.getView());
+            activateTracking(player, event.getView());
         }
     }
 
@@ -73,38 +79,96 @@ public final class ActivityListener implements Listener {
             return;
         }
 
-        scheduleSnapshot(player, event.getView());
+        activateTracking(player, event.getView());
     }
 
     private boolean hasItem(ItemStack item) {
         return item != null && !item.getType().isAir();
     }
 
+    private void activateTracking(Player player, InventoryView view) {
+        UUID playerId = player.getUniqueId();
+
+        trackedInventories.put(
+                playerId,
+                new TrackedInventory(
+                        view.getTopInventory(),
+                        view.getType()
+                )
+        );
+
+        scheduleSnapshot(player, view.getTopInventory(), view.getType());
+    }
+
     private void scheduleSnapshot(
             Player player,
-            InventoryView originalView
+            Inventory expectedTop,
+            InventoryType expectedType
     ) {
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) {
                 return;
             }
 
+            TrackedInventory tracked =
+                    trackedInventories.get(player.getUniqueId());
+
+            if (tracked == null
+                    || tracked.topInventory != expectedTop
+                    || tracked.type != expectedType) {
+                return;
+            }
+
             InventoryView currentView = player.getOpenInventory();
 
-            if (currentView.getTopInventory()
-                    != originalView.getTopInventory()) {
+            if (currentView.getTopInventory() != expectedTop
+                    || currentView.getType() != expectedType) {
+                stopTracking(player.getUniqueId());
                 return;
             }
 
-            if (currentView.getType() != originalView.getType()) {
-                return;
-            }
-
-            ActivitySnapshot snapshot =
-                    createSnapshot(player, currentView);
-
-            plugin.getActivityService().publish(snapshot);
+            plugin.getActivityService().publish(
+                    createSnapshot(player, currentView)
+            );
         });
+    }
+
+    /**
+     * Вызывается периодически из главного класса Core.
+     * Обновляет только те интерфейсы, которые уже активированы
+     * взаимодействием игрока с предметами.
+     */
+    public void refreshActiveInventories() {
+        Iterator<Map.Entry<UUID, TrackedInventory>> iterator =
+                trackedInventories.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, TrackedInventory> entry = iterator.next();
+
+            UUID playerId = entry.getKey();
+            TrackedInventory tracked = entry.getValue();
+
+            Player player = Bukkit.getPlayer(playerId);
+
+            if (player == null || !player.isOnline()) {
+                iterator.remove();
+                plugin.getActivityService().remove(playerId);
+                continue;
+            }
+
+            InventoryView currentView = player.getOpenInventory();
+
+            if (currentView.getTopInventory() != tracked.topInventory
+                    || currentView.getType() != tracked.type) {
+                iterator.remove();
+                plugin.getActivityService().remove(playerId);
+                continue;
+            }
+
+            plugin.getActivityService().publish(
+                    createSnapshot(player, currentView)
+            );
+        }
     }
 
     private ActivitySnapshot createSnapshot(
@@ -140,15 +204,18 @@ public final class ActivityListener implements Listener {
             InventoryView view,
             List<ActivitySlot> slots
     ) {
-        addSlot(slots, "RESULT", 0,
-                view.getTopInventory().getItem(0));
+        Inventory top = view.getTopInventory();
 
-        for (int slot = 1; slot <= 4; slot++) {
+        if (top.getSize() > 0) {
+            addSlot(slots, "RESULT", 0, top.getItem(0));
+        }
+
+        for (int slot = 1; slot <= 4 && slot < top.getSize(); slot++) {
             addSlot(
                     slots,
                     "CRAFTING",
                     slot - 1,
-                    view.getTopInventory().getItem(slot)
+                    top.getItem(slot)
             );
         }
     }
@@ -157,10 +224,10 @@ public final class ActivityListener implements Listener {
             InventoryView view,
             List<ActivitySlot> slots
     ) {
-        int size = view.getTopInventory().getSize();
+        Inventory top = view.getTopInventory();
 
-        for (int slot = 0; slot < size; slot++) {
-            ItemStack item = view.getTopInventory().getItem(slot);
+        for (int slot = 0; slot < top.getSize(); slot++) {
+            ItemStack item = top.getItem(slot);
 
             if (slot == 0) {
                 addSlot(slots, "RESULT", 0, item);
@@ -177,10 +244,10 @@ public final class ActivityListener implements Listener {
             List<ActivitySlot> slots
     ) {
         InventoryType type = view.getType();
-        int size = view.getTopInventory().getSize();
+        Inventory top = view.getTopInventory();
 
-        for (int slot = 0; slot < size; slot++) {
-            ItemStack item = view.getTopInventory().getItem(slot);
+        for (int slot = 0; slot < top.getSize(); slot++) {
+            ItemStack item = top.getItem(slot);
 
             switch (type) {
                 case ANVIL, GRINDSTONE, CARTOGRAPHY -> {
@@ -302,24 +369,45 @@ public final class ActivityListener implements Listener {
 
     @EventHandler
     public void onInventoryClose(InventoryCloseEvent event) {
-        if (event.getPlayer() instanceof Player player) {
-            plugin.getActivityService().remove(
-                    player.getUniqueId()
-            );
+        if (!(event.getPlayer() instanceof Player player)) {
+            return;
+        }
+
+        UUID playerId = player.getUniqueId();
+        TrackedInventory tracked = trackedInventories.get(playerId);
+
+        if (tracked != null
+                && tracked.topInventory == event.getView().getTopInventory()) {
+            stopTracking(playerId);
         }
     }
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        plugin.getActivityService().remove(
-                event.getPlayer().getUniqueId()
-        );
+        stopTracking(event.getPlayer().getUniqueId());
     }
 
     @EventHandler
     public void onWorldChange(PlayerChangedWorldEvent event) {
-        plugin.getActivityService().remove(
-                event.getPlayer().getUniqueId()
-        );
+        stopTracking(event.getPlayer().getUniqueId());
+    }
+
+    private void stopTracking(UUID playerId) {
+        trackedInventories.remove(playerId);
+        plugin.getActivityService().remove(playerId);
+    }
+
+    private static final class TrackedInventory {
+
+        private final Inventory topInventory;
+        private final InventoryType type;
+
+        private TrackedInventory(
+                Inventory topInventory,
+                InventoryType type
+        ) {
+            this.topInventory = topInventory;
+            this.type = type;
+        }
     }
 }
