@@ -281,27 +281,35 @@ public final class ActivityVisualManager {
         Location eye = player.getEyeLocation();
         Vector forward = eye.getDirection().normalize();
         Vector worldUp = new Vector(0, 1, 0);
-        Vector right = worldUp.clone().crossProduct(forward).normalize();
+        // Camera basis: right must point to the player's screen-right, not screen-left.
+        Vector right = forward.clone().crossProduct(worldUp).normalize();
         if (right.lengthSquared() < 1.0E-6) {
-            Vector horizontal = new Vector(eye.getDirection().getX(), 0, eye.getDirection().getZ()).normalize();
-            if (horizontal.lengthSquared() < 1.0E-6) horizontal = new Vector(0, 0, 1);
-            right = worldUp.clone().crossProduct(horizontal).normalize();
+            Vector horizontal = new Vector(forward.getX(), 0, forward.getZ()).normalize();
+            if (horizontal.lengthSquared() < 1.0E-6) horizontal = new Vector(0, 0, -1);
+            right = horizontal.clone().crossProduct(worldUp).normalize();
         }
-        Vector up = forward.clone().crossProduct(right).normalize();
+        Vector up = right.clone().crossProduct(forward).normalize();
         double distance = resolvePanelDistance(eye, forward, right, up);
         return new PanelFrame(eye, forward, right, up, distance);
     }
 
-    /** Samples the panel perimeter and centre to reduce clipping into nearby blocks. */
+    /** Samples a 5x5 grid across the reconstructed panel to reduce clipping into blocks. */
     private double resolvePanelDistance(Location eye, Vector forward, Vector right, Vector up) {
         World world = eye.getWorld();
         double nearest = DEFAULT_DISTANCE + OBSTACLE_CLEARANCE;
-        double[][] samples = {
-                {0, -0.95}, {-1.50, -2.80}, {-1.50, 0.90},
-                {1.50, -2.80}, {1.50, 0.90},
-                {-1.50, -0.95}, {1.50, -0.95},
-                {0, -2.80}, {0, 0.90}
-        };
+        // 5x5 grid covers the complete reconstructed panel footprint much more reliably
+        // than checking only its centre and corners. All rays are parallel to the view.
+        double[] horizontal = {-1.65, -0.825, 0.0, 0.825, 1.65};
+        double[] vertical = {-2.45, -1.6125, -0.775, 0.0625, 0.90};
+        double[][] samples = new double[horizontal.length * vertical.length][2];
+        int sampleIndex = 0;
+        for (double y : vertical) {
+            for (double x : horizontal) {
+                samples[sampleIndex][0] = x;
+                samples[sampleIndex][1] = y;
+                sampleIndex++;
+            }
+        }
         for (double[] sample : samples) {
             Location start = eye.clone().add(right.clone().multiply(sample[0])).add(up.clone().multiply(sample[1]));
             RayTraceResult hit = world.rayTraceBlocks(start, forward, 3.0, FluidCollisionMode.NEVER, true);
