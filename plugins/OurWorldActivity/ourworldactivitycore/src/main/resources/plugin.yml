@@ -1,16 +1,14 @@
 name: OurWorldActivityCore
-version: 1.1.0
+version: 1.2.0
 main: com.ourworld.activity.core.OurWorldActivityCore
 api-version: '26.1'
-description: Core system for OurWorldActivity
+description: Core inventory activity tracking for OUR WORLD
 author: OUR WORLD
-
 commands:
   owactivity:
     description: Управление OurWorldActivity
     usage: /owactivity <on|off|reload|status>
     permission: ourworldactivity.admin
-
 permissions:
   ourworldactivity.admin:
     description: Позволяет управлять OurWorldActivity

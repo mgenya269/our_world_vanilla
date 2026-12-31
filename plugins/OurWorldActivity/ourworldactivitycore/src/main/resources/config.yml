@@ -1,2 +1,2 @@
-# Глобальное состояние OurWorldActivity. Меняется командами /owactivity on и off.
+# Global state. It is persisted by /owactivity on and /owactivity off.
 enabled: true
