@@ -14,7 +14,7 @@ jobs:
 
       - name: Calculate SHA1
         run: |
-          FILE="resourcepack/Prism Vanilla+ 26.1 - 26.2.zip"
+          FILE="resourcepack/Faithful.64x.-.Release.13.zip"
 
           if [ ! -f "$FILE" ]; then
             echo "ERROR: Resource pack not found: $FILE"
