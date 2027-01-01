@@ -25,15 +25,14 @@ public final class PlacedBlockStorage {
     public PlacedBlockStorage(JavaPlugin plugin) {
         this.plugin = plugin;
 
-        File folder = plugin.getDataFolder();
-
-        if (!folder.exists() && !folder.mkdirs()) {
+        if (!plugin.getDataFolder().exists()
+                && !plugin.getDataFolder().mkdirs()) {
             throw new IllegalStateException(
                     "Could not create plugin data folder"
             );
         }
 
-        this.file = new File(folder, "placed-blocks.yml");
+        file = new File(plugin.getDataFolder(), "placed-blocks.yml");
         load();
     }
 
@@ -55,15 +54,13 @@ public final class PlacedBlockStorage {
     }
 
     public void markPlayerPlaced(Block block) {
-        if (!isTrackable(block.getType())) {
+        Material material = block.getType();
+
+        if (material.isAir()) {
             return;
         }
 
-        placedBlocks.put(
-                getKey(block),
-                block.getType().name()
-        );
-
+        placedBlocks.put(getKey(block), material.name());
         scheduleSave();
     }
 
@@ -101,10 +98,14 @@ public final class PlacedBlockStorage {
     }
 
     private void load() {
+        if (!file.exists()) {
+            return;
+        }
+
         YamlConfiguration data =
                 YamlConfiguration.loadConfiguration(file);
 
-        for (String key : data.getKeys(true)) {
+        for (String key : data.getKeys(false)) {
             String material = data.getString(key);
 
             if (material != null) {
@@ -125,17 +126,6 @@ public final class PlacedBlockStorage {
                 this::saveNow,
                 40L
         );
-    }
-
-    private boolean isTrackable(Material material) {
-        String name = material.name();
-
-        return name.endsWith("_LOG")
-                || name.endsWith("_WOOD")
-                || name.endsWith("_STEM")
-                || name.endsWith("_HYPHAE")
-                || name.endsWith("_ORE")
-                || name.equals("ANCIENT_DEBRIS");
     }
 
     private String getKey(Block block) {
