@@ -1,4 +1,3 @@
-
 package org.tiller;
 
 import org.bukkit.Bukkit;
@@ -16,127 +15,112 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public class Tiller extends JavaPlugin implements Listener {
-
+public final class Tiller extends JavaPlugin implements Listener {
     private static final Map<Material, Material> PLANTING_ITEMS = Map.of(
-        Material.WHEAT, Material.WHEAT_SEEDS,
-        Material.CARROTS, Material.CARROT,
-        Material.POTATOES, Material.POTATO,
-        Material.BEETROOTS, Material.BEETROOT_SEEDS
+            Material.WHEAT, Material.WHEAT_SEEDS,
+            Material.CARROTS, Material.CARROT,
+            Material.POTATOES, Material.POTATO,
+            Material.BEETROOTS, Material.BEETROOT_SEEDS
     );
-
     private static final Set<Material> HOES = Set.of(
-        Material.WOODEN_HOE,
-        Material.STONE_HOE,
-        Material.IRON_HOE,
-        Material.GOLDEN_HOE,
-        Material.DIAMOND_HOE,
-        Material.NETHERITE_HOE
+            Material.WOODEN_HOE, Material.STONE_HOE, Material.IRON_HOE,
+            Material.GOLDEN_HOE, Material.DIAMOND_HOE, Material.NETHERITE_HOE
     );
-
-    private final Set<Block> pendingBlocks = new HashSet<>();
 
     @Override
     public void onEnable() {
         getServer().getPluginManager().registerEvents(this, this);
-        getLogger().info("OurWorldHarvest enabled");
+        getLogger().info("OurWorldHarvest 1.1.0 enabled");
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        if (event.isCancelled()) return;
-
         Player player = event.getPlayer();
-
-        if (player.getGameMode() == GameMode.CREATIVE ||
-            player.getGameMode() == GameMode.SPECTATOR) return;
-
-        ItemStack tool = player.getInventory().getItemInMainHand();
-
-        if (!HOES.contains(tool.getType())) return;
+        if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) return;
+        if (!HOES.contains(player.getInventory().getItemInMainHand().getType())) return;
 
         Block block = event.getBlock();
-
-        if (pendingBlocks.contains(block)) return;
-
-        if (!(block.getBlockData() instanceof Ageable crop)) return;
-        if (crop.getAge() != crop.getMaximumAge()) return;
-
+        if (!(block.getBlockData() instanceof Ageable crop) || crop.getAge() != crop.getMaximumAge()) return;
         Material cropType = block.getType();
         Material plantingItem = PLANTING_ITEMS.get(cropType);
-
         if (plantingItem == null) return;
 
-        List<ItemStack> drops = new ArrayList<>(
-            block.getDrops(tool, player)
-        );
-
-        boolean hasPlantingItem = false;
-
-        for (int i = 0; i < drops.size(); i++) {
-            ItemStack drop = drops.get(i);
-
-            if (drop.getType() == plantingItem && drop.getAmount() > 0) {
-                drop.setAmount(drop.getAmount() - 1);
-                hasPlantingItem = true;
-
-                if (drop.getAmount() == 0) {
-                    drops.remove(i);
-                }
-                break;
-            }
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        List<ItemStack> drops = new ArrayList<>();
+        for (ItemStack drop : block.getDrops(tool, player)) {
+            if (drop != null && !drop.getType().isAir() && drop.getAmount() > 0) drops.add(drop.clone());
         }
 
-        if (!hasPlantingItem) return;
+        // The planting item is not guaranteed to appear in wheat/beetroot drops.
+        // Consume it from the drops first, then from the player's inventory.
+        boolean consumedFromDrops = consumeOneFromDrops(drops, plantingItem);
+        boolean consumeFromInventoryAfterBreak = !consumedFromDrops
+                && hasItemInInventory(player, plantingItem);
+        if (!consumedFromDrops && !consumeFromInventoryAfterBreak) return;
 
         event.setDropItems(false);
-        pendingBlocks.add(block);
-
         Material originalType = cropType;
+        org.bukkit.Location location = block.getLocation().clone();
 
         Bukkit.getScheduler().runTask(this, () -> {
-            pendingBlocks.remove(block);
-
-            // Если блок не разрушен, ничего не выдаём.
+            // Another plugin or event handler may have prevented the break.
             if (!block.getType().isAir()) return;
+            if (consumeFromInventoryAfterBreak && !consumeOneFromInventory(player, plantingItem)) {
+                // Inventory changed between the event and this tick: do not create a free crop.
+                for (ItemStack drop : drops) block.getWorld().dropItemNaturally(location, drop);
+                return;
+            }
 
-            // Выдаём урожай после подтверждения разрушения.
             for (ItemStack drop : drops) {
-                Map<Integer, ItemStack> leftovers =
-                    player.getInventory().addItem(drop.clone());
-
+                Map<Integer, ItemStack> leftovers = player.getInventory().addItem(drop.clone());
                 for (ItemStack leftover : leftovers.values()) {
-                    block.getWorld().dropItemNaturally(
-                        block.getLocation(), leftover
-                    );
+                    block.getWorld().dropItemNaturally(location, leftover);
                 }
             }
 
-            // Эффект сбора урожая.
-            block.getWorld().spawnParticle(
-                Particle.HAPPY_VILLAGER,
-                block.getLocation().add(0.5, 0.4, 0.5),
-                8, 0.25, 0.2, 0.25, 0.02
-            );
-
-            // Автоматическая пересадка.
-            block.setType(originalType);
-
-            Ageable newCrop = (Ageable) block.getBlockData();
-            newCrop.setAge(0);
-            block.setBlockData(newCrop);
-
-            // Эффект посадки.
-            block.getWorld().spawnParticle(
-                Particle.COMPOSTER,
-                block.getLocation().add(0.5, 0.4, 0.5),
-                6, 0.2, 0.15, 0.2, 0.02
-            );
+            block.setType(originalType, false);
+            if (block.getBlockData() instanceof Ageable replanted) {
+                replanted.setAge(0);
+                block.setBlockData(replanted, false);
+            }
+            block.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,
+                    location.clone().add(0.5, 0.4, 0.5), 6, 0.22, 0.18, 0.22, 0.01);
+            block.getWorld().spawnParticle(Particle.COMPOSTER,
+                    location.clone().add(0.5, 0.4, 0.5), 4, 0.18, 0.12, 0.18, 0.01);
         });
+    }
+
+    private boolean consumeOneFromDrops(List<ItemStack> drops, Material material) {
+        for (int i = 0; i < drops.size(); i++) {
+            ItemStack stack = drops.get(i);
+            if (stack.getType() != material || stack.getAmount() <= 0) continue;
+            if (stack.getAmount() == 1) drops.remove(i);
+            else stack.setAmount(stack.getAmount() - 1);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean hasItemInInventory(Player player, Material material) {
+        for (int slot = 0; slot < player.getInventory().getStorageContents().length; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack != null && stack.getType() == material && stack.getAmount() > 0) return true;
+        }
+        return false;
+    }
+
+    private boolean consumeOneFromInventory(Player player, Material material) {
+        for (int slot = 0; slot < player.getInventory().getStorageContents().length; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack == null || stack.getType() != material || stack.getAmount() <= 0) continue;
+            if (stack.getAmount() == 1) player.getInventory().setItem(slot, null);
+            else stack.setAmount(stack.getAmount() - 1);
+            return true;
+        }
+        return false;
     }
 }
