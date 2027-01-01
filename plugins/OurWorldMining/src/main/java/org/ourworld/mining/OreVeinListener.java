@@ -21,6 +21,9 @@ import java.util.UUID;
 
 public final class OreVeinListener implements Listener {
 
+    public static final String MASS_MINING_TAG =
+            "ourworld_mass_mining";
+
     private final PlacedBlockStorage storage;
     private final Set<UUID> processing = new HashSet<>();
 
@@ -33,6 +36,10 @@ public final class OreVeinListener implements Listener {
 
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
+
+        if (player.getScoreboardTags().contains(MASS_MINING_TAG)) {
+            return;
+        }
 
         if (processing.contains(playerId)) {
             return;
@@ -66,7 +73,6 @@ public final class OreVeinListener implements Listener {
 
         try {
             for (Block block : vein) {
-
                 if (block.getType().isAir()
                         || storage.isPlayerPlaced(block)) {
                     continue;
@@ -88,17 +94,14 @@ public final class OreVeinListener implements Listener {
     }
 
     private List<Block> findConnectedOres(Block start) {
-
         List<Block> result = new ArrayList<>();
         Queue<Block> queue = new ArrayDeque<>();
         Set<String> visited = new HashSet<>();
 
         String targetType = getOreFamily(start.getType());
-
         queue.add(start);
 
         while (!queue.isEmpty()) {
-
             Block current = queue.poll();
 
             if (!visited.add(getKey(current))) {
@@ -122,34 +125,17 @@ public final class OreVeinListener implements Listener {
             World world = current.getWorld();
 
             addIfChunkLoaded(queue, world,
-                    current.getX() + 1,
-                    current.getY(),
-                    current.getZ());
-
+                    current.getX() + 1, current.getY(), current.getZ());
             addIfChunkLoaded(queue, world,
-                    current.getX() - 1,
-                    current.getY(),
-                    current.getZ());
-
+                    current.getX() - 1, current.getY(), current.getZ());
             addIfChunkLoaded(queue, world,
-                    current.getX(),
-                    current.getY() + 1,
-                    current.getZ());
-
+                    current.getX(), current.getY() + 1, current.getZ());
             addIfChunkLoaded(queue, world,
-                    current.getX(),
-                    current.getY() - 1,
-                    current.getZ());
-
+                    current.getX(), current.getY() - 1, current.getZ());
             addIfChunkLoaded(queue, world,
-                    current.getX(),
-                    current.getY(),
-                    current.getZ() + 1);
-
+                    current.getX(), current.getY(), current.getZ() + 1);
             addIfChunkLoaded(queue, world,
-                    current.getX(),
-                    current.getY(),
-                    current.getZ() - 1);
+                    current.getX(), current.getY(), current.getZ() - 1);
         }
 
         return result;
@@ -184,12 +170,9 @@ public final class OreVeinListener implements Listener {
 
     private boolean isPickaxe(Material material) {
         return switch (material) {
-            case WOODEN_PICKAXE,
-                 STONE_PICKAXE,
-                 IRON_PICKAXE,
-                 GOLDEN_PICKAXE,
-                 DIAMOND_PICKAXE,
-                 NETHERITE_PICKAXE -> true;
+            case WOODEN_PICKAXE, STONE_PICKAXE,
+                 IRON_PICKAXE, GOLDEN_PICKAXE,
+                 DIAMOND_PICKAXE, NETHERITE_PICKAXE -> true;
             default -> false;
         };
     }
