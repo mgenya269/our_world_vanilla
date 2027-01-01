@@ -1,54 +1,89 @@
 
 package org.ourworld.mining;
 
+import org.bukkit.Material;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockState;
+import org.bukkit.block.BlockFace;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockMultiPlaceEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.block.BlockExplodeEvent;
-import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.plugin.java.JavaPlugin;
 
-public final class PlacedBlockListener implements Listener {
+import java.util.ArrayList;
+import java.util.List;
 
+public final class PistonBlockListener implements Listener {
+
+    private final JavaPlugin plugin;
     private final PlacedBlockStorage storage;
 
-    public PlacedBlockListener(PlacedBlockStorage storage) {
+    public PistonBlockListener(
+            JavaPlugin plugin,
+            PlacedBlockStorage storage
+    ) {
+        this.plugin = plugin;
         this.storage = storage;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBlockPlace(BlockPlaceEvent event) {
-        storage.markPlayerPlaced(event.getBlockPlaced());
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        trackMovement(event.getBlocks(), event.getDirection());
+    }
 
-        if (event instanceof BlockMultiPlaceEvent multiEvent) {
-            for (BlockState state : multiEvent.getReplacedBlockStates()) {
-                storage.markPlayerPlaced(state.getBlock());
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        trackMovement(
+                event.getBlocks(),
+                event.getDirection().getOppositeFace()
+        );
+    }
+
+    private void trackMovement(
+            List<Block> blocks,
+            BlockFace direction
+    ) {
+        if (blocks.isEmpty()) {
+            return;
+        }
+
+        List<MoveRecord> records = new ArrayList<>();
+
+        for (Block source : blocks) {
+            if (!storage.isPlayerPlaced(source)) {
+                continue;
             }
+
+            records.add(new MoveRecord(
+                    source,
+                    source.getRelative(direction),
+                    source.getType()
+            ));
         }
-    }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBlockBreak(BlockBreakEvent event) {
-        storage.remove(event.getBlock());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBlockExplosion(BlockExplodeEvent event) {
-        removeDestroyedBlocks(event.blockList());
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onEntityExplosion(EntityExplodeEvent event) {
-        removeDestroyedBlocks(event.blockList());
-    }
-
-    private void removeDestroyedBlocks(Iterable<Block> blocks) {
-        for (Block block : blocks) {
-            storage.remove(block);
+        if (records.isEmpty()) {
+            return;
         }
+
+        plugin.getServer().getScheduler().runTask(plugin, () -> {
+            for (MoveRecord record : records) {
+                storage.remove(record.source());
+            }
+
+            for (MoveRecord record : records) {
+                Block destination = record.destination();
+
+                if (destination.getType() == record.material()) {
+                    storage.markPlayerPlaced(destination);
+                }
+            }
+        });
     }
+
+    private record MoveRecord(
+            Block source,
+            Block destination,
+            Material material
+    ) {}
 }
