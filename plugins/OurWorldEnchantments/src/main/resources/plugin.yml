@@ -1,0 +1,20 @@
+
+name: OurWorldEnchantments
+version: 1.0.0
+main: org.ourworld.enchantments.OurWorldEnchantments
+api-version: '26.1'
+softdepend:
+  - OurWorldMining
+
+description: Custom enchantments for OUR WORLD Vanilla+
+
+commands:
+  owe:
+    description: Управление особыми зачарованиями
+    usage: /owe <list|give>
+    permission: ourworld.enchantments.admin
+
+permissions:
+  ourworld.enchantments.admin:
+    description: Разрешает выдавать особые книги
+    default: op
