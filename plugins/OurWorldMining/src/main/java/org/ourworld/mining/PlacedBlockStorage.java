@@ -105,13 +105,24 @@ public final class PlacedBlockStorage {
         YamlConfiguration data =
                 YamlConfiguration.loadConfiguration(file);
 
-        for (String key : data.getKeys(false)) {
+        // Координаты записаны как вложенные YAML-пути.
+        // Поэтому читаем все уровни, а не только корневой.
+        for (String key : data.getKeys(true)) {
+            if (!data.isString(key)) {
+                continue;
+            }
+
             String material = data.getString(key);
 
             if (material != null) {
                 placedBlocks.put(key, material);
             }
         }
+
+        plugin.getLogger().info(
+                "Loaded " + placedBlocks.size()
+                        + " player-placed block records."
+        );
     }
 
     private void scheduleSave() {
