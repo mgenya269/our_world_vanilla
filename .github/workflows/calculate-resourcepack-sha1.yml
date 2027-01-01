@@ -3,21 +3,32 @@ name: Calculate Resource Pack SHA1
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'resourcepack/**'
+      - '.github/workflows/resourcepack-sha1.yml'
 
 jobs:
-  calculate:
+  calculate-sha1:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Download repository
         uses: actions/checkout@v4
 
-      - name: Calculate SHA1
+      - name: Find resource pack and calculate SHA1
+        shell: bash
         run: |
-          FILE="resourcepack/Faithful.64x.-.Release.13.zip"
+          echo "Searching for ZIP files in resourcepack..."
 
-          if [ ! -f "$FILE" ]; then
-            echo "ERROR: Resource pack not found: $FILE"
+          FILE=$(find resourcepack -type f -iname "*.zip" | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "ERROR: No ZIP files found in resourcepack folder."
+            echo "Repository files:"
+            find . -maxdepth 4 -type f
             exit 1
           fi
 
