@@ -1,4 +1,3 @@
-
 package org.ourworld.enchantments;
 
 import org.bukkit.Bukkit;
@@ -7,12 +6,10 @@ import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Tag;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.enchantments.Enchantment;
-import org.bukkit.entity.ExperienceOrb;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -37,6 +34,8 @@ public final class OurWorldEnchantments extends JavaPlugin
         implements Listener, CommandExecutor {
 
     private NamespacedKey enchantKey;
+
+    // Защита от повторной обработки BlockBreakEvent, вызванных самим плагином.
     private final Set<String> processing = new HashSet<>();
     private final Random random = new Random();
 
@@ -67,15 +66,17 @@ public final class OurWorldEnchantments extends JavaPlugin
     @Override
     public void onEnable() {
         enchantKey = new NamespacedKey(this, "custom_enchantments");
-
         getServer().getPluginManager().registerEvents(this, this);
 
-        Objects.requireNonNull(getCommand("owe")).setExecutor(this);
+        if (getCommand("owe") == null) {
+            throw new IllegalStateException("Команда owe отсутствует в plugin.yml");
+        }
+        getCommand("owe").setExecutor(this);
 
         getLogger().info("OurWorldEnchantments enabled!");
     }
 
-    // Чтение особых зачарований предмета
+    // Чтение особых зачарований предмета.
 
     private EnumSet<CustomEnchant> read(ItemStack item) {
         EnumSet<CustomEnchant> result =
@@ -92,7 +93,6 @@ public final class OurWorldEnchantments extends JavaPlugin
         if (raw != null) {
             for (String id : raw.split(",")) {
                 CustomEnchant enchant = CustomEnchant.byId(id.trim());
-
                 if (enchant != null) {
                     result.add(enchant);
                 }
@@ -102,7 +102,7 @@ public final class OurWorldEnchantments extends JavaPlugin
         return result;
     }
 
-    // Запись зачарований и отображение в описании
+    // Запись зачарований и отображение в описании.
 
     private void write(ItemStack item, Set<CustomEnchant> enchants) {
         if (item == null || !item.hasItemMeta()) {
@@ -130,13 +130,11 @@ public final class OurWorldEnchantments extends JavaPlugin
 
         lore.removeIf(line -> {
             String clean = ChatColor.stripColor(line);
-
             for (CustomEnchant enchant : CustomEnchant.values()) {
                 if (enchant.display.equals(clean)) {
                     return true;
                 }
             }
-
             return false;
         });
 
@@ -152,7 +150,7 @@ public final class OurWorldEnchantments extends JavaPlugin
         item.setItemMeta(meta);
     }
 
-    // Проверка типов инструментов
+    // Проверка типов инструментов.
 
     private boolean isTool(Material material) {
         String name = material.name();
@@ -173,7 +171,7 @@ public final class OurWorldEnchantments extends JavaPlugin
         };
     }
 
-    // Создание книги
+    // Создание книги.
 
     private ItemStack makeBook(Set<CustomEnchant> enchants) {
         ItemStack book = new ItemStack(Material.ENCHANTED_BOOK);
@@ -184,15 +182,13 @@ public final class OurWorldEnchantments extends JavaPlugin
                         + ChatColor.BOLD
                         + "Книга улучшений"
         );
-
         book.setItemMeta(meta);
 
         write(book, enchants);
-
         return book;
     }
 
-    // Команды администратора
+    // Команды администратора.
 
     @Override
     public boolean onCommand(
@@ -216,7 +212,6 @@ public final class OurWorldEnchantments extends JavaPlugin
                                 + enchant.display
                 );
             }
-
             return true;
         }
 
@@ -244,19 +239,16 @@ public final class OurWorldEnchantments extends JavaPlugin
                     );
                     return true;
                 }
-
                 selected.add(enchant);
             }
 
             ItemStack book = makeBook(selected);
-
             Map<Integer, ItemStack> leftovers =
                     target.getInventory().addItem(book);
 
             leftovers.values().forEach(item ->
                     target.getWorld().dropItemNaturally(
-                            target.getLocation(),
-                            item
+                            target.getLocation(), item
                     )
             );
 
@@ -265,7 +257,6 @@ public final class OurWorldEnchantments extends JavaPlugin
                             + "Книга выдана игроку "
                             + target.getName()
             );
-
             return true;
         }
 
@@ -274,11 +265,10 @@ public final class OurWorldEnchantments extends JavaPlugin
                 ChatColor.YELLOW
                         + "/owe give <ник> <bur|excavator|autosmelt|magnet> [...]"
         );
-
         return true;
     }
 
-    // Объединение книг и перенос на инструмент через наковальню
+    // Объединение книг и перенос на инструмент через наковальню.
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void prepareAnvil(PrepareAnvilEvent event) {
@@ -296,7 +286,7 @@ public final class OurWorldEnchantments extends JavaPlugin
             return;
         }
 
-        // Книга + книга
+        // Книга + книга.
 
         if (left.getType() == Material.ENCHANTED_BOOK
                 && right.getType() == Material.ENCHANTED_BOOK) {
@@ -309,7 +299,6 @@ public final class OurWorldEnchantments extends JavaPlugin
                     event.setResult(null);
                     return;
                 }
-
                 merged.add(enchant);
             }
 
@@ -317,11 +306,10 @@ public final class OurWorldEnchantments extends JavaPlugin
             event.getInventory().setRepairCost(
                     Math.max(1, merged.size())
             );
-
             return;
         }
 
-        // Книга + инструмент
+        // Книга + инструмент.
 
         if (!isTool(left.getType())) {
             return;
@@ -333,11 +321,9 @@ public final class OurWorldEnchantments extends JavaPlugin
         for (CustomEnchant enchant : rightEnchants) {
             if (merged.contains(enchant)
                     || !compatible(left.getType(), enchant)) {
-
                 event.setResult(null);
                 return;
             }
-
             merged.add(enchant);
         }
 
@@ -350,7 +336,7 @@ public final class OurWorldEnchantments extends JavaPlugin
         );
     }
 
-    // Обычная автоплавка и магнит
+    // Автоплавка и магнит при обычной добыче.
 
     @EventHandler(
             priority = EventPriority.HIGHEST,
@@ -358,15 +344,8 @@ public final class OurWorldEnchantments extends JavaPlugin
     )
     public void onOrdinaryDrops(BlockDropItemEvent event) {
         Player player = event.getPlayer();
-
-        ItemStack tool =
-                player.getInventory().getItemInMainHand();
-
+        ItemStack tool = player.getInventory().getItemInMainHand();
         EnumSet<CustomEnchant> enchants = read(tool);
-
-        if (enchants.isEmpty()) {
-            return;
-        }
 
         boolean auto = enchants.contains(CustomEnchant.AUTOSMELT);
         boolean magnet = enchants.contains(CustomEnchant.MAGNET);
@@ -375,54 +354,44 @@ public final class OurWorldEnchantments extends JavaPlugin
             return;
         }
 
+        // Общий обработчик: сначала автоплавка, затем магнит.
         for (org.bukkit.entity.Item entity :
                 new ArrayList<>(event.getItems())) {
 
-            ItemStack stack = entity.getItemStack();
-
-            if (auto) {
-                ItemStack cooked = smelt(stack);
-
-                if (cooked != null) {
-                    stack = cooked;
-                }
-            }
+            ItemStack transformed = applyDropEffects(
+                    entity.getItemStack(), auto
+            );
 
             if (magnet) {
-                Map<Integer, ItemStack> rest =
-                        player.getInventory().addItem(stack);
-
-                rest.values().forEach(item ->
-                        player.getWorld().dropItemNaturally(
-                                player.getLocation(),
-                                item
-                        )
-                );
-
                 entity.remove();
+                giveOrDrop(player, transformed);
             } else {
-                entity.setItemStack(stack);
+                entity.setItemStack(transformed);
             }
         }
     }
 
-    // Бур и Экскаватор
+    // Бур и экскаватор. Внутренние BlockBreakEvent защищены от рекурсии.
 
     @EventHandler(
             priority = EventPriority.HIGHEST,
             ignoreCancelled = true
     )
     public void onBlockBreak(BlockBreakEvent event) {
+        Block center = event.getBlock();
+        String centerKey = key(center);
+
+        // Если событие вызвано нашим же 3x3-обработчиком, выходим.
+        if (processing.contains(centerKey)) {
+            return;
+        }
+
         Player player = event.getPlayer();
-
-        ItemStack tool =
-                player.getInventory().getItemInMainHand();
-
+        ItemStack tool = player.getInventory().getItemInMainHand();
         EnumSet<CustomEnchant> enchants = read(tool);
 
         boolean bur = enchants.contains(CustomEnchant.BUR)
                 && tool.getType().name().endsWith("_PICKAXE");
-
         boolean excavator = enchants.contains(CustomEnchant.EXCAVATOR)
                 && tool.getType().name().endsWith("_SHOVEL");
 
@@ -430,16 +399,8 @@ public final class OurWorldEnchantments extends JavaPlugin
             return;
         }
 
-        Block center = event.getBlock();
-
-        // Игрок поставил блок — ломаем только его обычным способом.
+        // Поставленный игроком центральный блок ломается ванильным способом.
         if (isPlayerPlaced(center)) {
-            return;
-        }
-
-        String centerKey = key(center);
-
-        if (processing.contains(centerKey)) {
             return;
         }
 
@@ -452,65 +413,73 @@ public final class OurWorldEnchantments extends JavaPlugin
                     player.getEyeLocation().getDirection()
             );
 
-            int broken = 0;
-
             for (Block block : blocks) {
-                if (block.getType().isAir()) {
+                boolean isCenter = block.equals(center);
+                String blockKey = key(block);
+
+                // Защита для соседнего блока ставится ДО вызова события.
+                if (!isCenter && !processing.add(blockKey)) {
                     continue;
                 }
 
-                if (isPlayerPlaced(block)) {
-                    continue;
-                }
-
-                if (excavator && !isExcavatorBlock(block.getType())) {
-                    continue;
-                }
-
-                if (bur && !Tag.MINEABLE_PICKAXE.isTagged(block.getType())) {
-                    continue;
-                }
-
-                if (!block.equals(center)) {
-                    BlockBreakEvent extra =
-                            new BlockBreakEvent(block, player);
-
-                    Bukkit.getPluginManager().callEvent(extra);
-
-                    if (extra.isCancelled()) {
+                try {
+                    if (block.getType().isAir()
+                            || isPlayerPlaced(block)) {
                         continue;
                     }
-                }
 
-                Collection<ItemStack> drops =
-                        block.getDrops(tool, player);
+                    if (excavator
+                            && !isExcavatorBlock(block.getType())) {
+                        continue;
+                    }
 
-                processDrops(player, drops, enchants);
+                    if (bur
+                            && !Tag.MINEABLE_PICKAXE.isTagged(block.getType())) {
+                        continue;
+                    }
 
-                block.setType(Material.AIR, false);
+                    if (!isCenter) {
+                        BlockBreakEvent extra =
+                                new BlockBreakEvent(block, player);
 
-                damageTool(tool, player);
+                        // Наш обработчик увидит blockKey и не запустит второй 3x3.
+                        Bukkit.getPluginManager().callEvent(extra);
 
-                broken++;
+                        // Учитываем защиту и запреты других плагинов.
+                        if (extra.isCancelled()) {
+                            continue;
+                        }
 
-                if (tool.getType().getMaxDurability() > 0
-                        && tool.getType().getMaxDurability()
-                        <= getDamage(tool)) {
-                    player.getInventory().setItemInMainHand(
-                            new ItemStack(Material.AIR)
-                    );
-                    break;
+                        if (block.getType().isAir()
+                                || isPlayerPlaced(block)) {
+                            continue;
+                        }
+                    }
+
+                    Collection<ItemStack> drops =
+                            block.getDrops(tool, player);
+
+                    // Для каждого блока дроп обрабатывается ровно один раз.
+                    processDrops(player, drops, enchants);
+                    block.setType(Material.AIR, false);
+
+                    damageTool(tool, player);
+                    if (isToolBroken(tool)) {
+                        break;
+                    }
+                } finally {
+                    if (!isCenter) {
+                        processing.remove(blockKey);
+                    }
                 }
             }
-
         } finally {
             processing.remove(centerKey);
         }
     }
 
-    // Расположение квадрата 3x3.
-    // При взгляде вверх или вниз — горизонтальная плоскость.
-    // При взгляде в сторону — вертикальная плоскость.
+    // Плоскость 3x3: горизонтальная при взгляде вверх/вниз,
+    // вертикальная при взгляде в сторону.
 
     private List<Block> getArea(Block center, Vector direction) {
         List<Block> result = new ArrayList<>();
@@ -542,7 +511,7 @@ public final class OurWorldEnchantments extends JavaPlugin
         return result;
     }
 
-    // Блоки для Экскаватора
+    // Блоки, которые может копать экскаватор.
 
     private boolean isExcavatorBlock(Material material) {
         String name = material.name();
@@ -569,48 +538,72 @@ public final class OurWorldEnchantments extends JavaPlugin
                 || name.endsWith("_CONCRETE_POWDER");
     }
 
-    // Обработка выпавших предметов
+    // Единая обработка дропа для бура, экскаватора и обычной добычи.
 
     private void processDrops(
             Player player,
             Collection<ItemStack> drops,
             Set<CustomEnchant> enchants
     ) {
+        boolean auto = enchants.contains(CustomEnchant.AUTOSMELT);
+        boolean magnet = enchants.contains(CustomEnchant.MAGNET);
+
         for (ItemStack original : drops) {
             if (original == null || original.getType().isAir()) {
                 continue;
             }
 
-            ItemStack drop = original.clone();
-
-            if (enchants.contains(CustomEnchant.AUTOSMELT)) {
-                ItemStack cooked = smelt(drop);
-
-                if (cooked != null) {
-                    drop = cooked;
-                }
+            ItemStack transformed = applyDropEffects(original, auto);
+            if (transformed == null || transformed.getType().isAir()) {
+                continue;
             }
 
-            if (enchants.contains(CustomEnchant.MAGNET)) {
-                Map<Integer, ItemStack> rest =
-                        player.getInventory().addItem(drop);
-
-                rest.values().forEach(item ->
-                        player.getWorld().dropItemNaturally(
-                                player.getLocation(),
-                                item
-                        )
-                );
+            if (magnet) {
+                giveOrDrop(player, transformed);
             } else {
                 player.getWorld().dropItemNaturally(
-                        player.getLocation(),
-                        drop
+                        player.getLocation(), transformed
                 );
             }
         }
     }
 
-    // Поиск рецепта переплавки
+    private ItemStack applyDropEffects(
+            ItemStack original,
+            boolean autoSmelt
+    ) {
+        if (original == null || original.getType().isAir()) {
+            return new ItemStack(Material.AIR);
+        }
+
+        ItemStack result = original.clone();
+
+        if (autoSmelt) {
+            ItemStack cooked = smelt(result);
+            if (cooked != null) {
+                result = cooked;
+            }
+        }
+
+        return result;
+    }
+
+    private void giveOrDrop(Player player, ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            return;
+        }
+
+        Map<Integer, ItemStack> leftovers =
+                player.getInventory().addItem(stack.clone());
+
+        leftovers.values().forEach(item ->
+                player.getWorld().dropItemNaturally(
+                        player.getLocation(), item
+                )
+        );
+    }
+
+    // Поиск рецепта переплавки.
 
     private ItemStack smelt(ItemStack input) {
         Iterator<Recipe> iterator = Bukkit.recipeIterator();
@@ -622,11 +615,9 @@ public final class OurWorldEnchantments extends JavaPlugin
                     && furnace.getInputChoice().test(input)) {
 
                 ItemStack result = furnace.getResult().clone();
-
                 result.setAmount(
                         result.getAmount() * input.getAmount()
                 );
-
                 return result;
             }
         }
@@ -634,7 +625,7 @@ public final class OurWorldEnchantments extends JavaPlugin
         return null;
     }
 
-    // Прочность инструмента
+    // Прочность инструмента.
 
     private int getDamage(ItemStack tool) {
         if (tool == null || !tool.hasItemMeta()) {
@@ -642,7 +633,6 @@ public final class OurWorldEnchantments extends JavaPlugin
         }
 
         ItemMeta meta = tool.getItemMeta();
-
         if (meta instanceof Damageable damageable) {
             return damageable.getDamage();
         }
@@ -668,9 +658,7 @@ public final class OurWorldEnchantments extends JavaPlugin
         }
 
         damageable.setDamage(damageable.getDamage() + 1);
-
         tool.setItemMeta((ItemMeta) damageable);
-
         player.getInventory().setItemInMainHand(tool);
 
         if (damageable.getDamage()
@@ -689,7 +677,12 @@ public final class OurWorldEnchantments extends JavaPlugin
         }
     }
 
-    // Проверка блоков, поставленных игроками через OurWorldMining
+    private boolean isToolBroken(ItemStack tool) {
+        int maxDurability = tool.getType().getMaxDurability();
+        return maxDurability > 0 && getDamage(tool) >= maxDurability;
+    }
+
+    // Проверка блоков, поставленных игроками через OurWorldMining.
 
     private boolean isPlayerPlaced(Block block) {
         Plugin mining =
@@ -708,8 +701,11 @@ public final class OurWorldEnchantments extends JavaPlugin
             return Boolean.TRUE.equals(
                     method.invoke(mining, block)
             );
-
         } catch (ReflectiveOperationException exception) {
+            getLogger().warning(
+                    "Не удалось проверить блок через OurWorldMining: "
+                            + exception.getMessage()
+            );
             return false;
         }
     }
