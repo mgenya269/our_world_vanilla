@@ -1,6 +1,7 @@
 
 package org.ourworld.mining;
 
+import org.bukkit.block.Block;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class OurWorldMining extends JavaPlugin {
@@ -32,10 +33,12 @@ public final class OurWorldMining extends JavaPlugin {
         );
 
         getLogger().info("OurWorldMining enabled!");
-        getLogger().info("Placed block tracking enabled!");
-        getLogger().info("Piston tracking enabled!");
-        getLogger().info("Tree Chopper enabled!");
-        getLogger().info("Ore Vein Miner enabled!");
+        getLogger().info("Tracking all player-placed blocks!");
+    }
+
+    public boolean isPlayerPlaced(Block block) {
+        return placedBlockStorage != null
+                && placedBlockStorage.isPlayerPlaced(block);
     }
 
     @Override
