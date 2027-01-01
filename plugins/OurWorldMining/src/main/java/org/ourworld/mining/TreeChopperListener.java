@@ -1,7 +1,7 @@
-
 package org.ourworld.mining;
 
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -9,7 +9,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -38,15 +37,14 @@ public final class TreeChopperListener implements Listener {
             return;
         }
 
-        if (!isAxe(
-                player.getInventory().getItemInMainHand().getType()
-        )) {
+        if (!isAxe(player.getInventory().getItemInMainHand().getType())) {
             return;
         }
 
         Block start = event.getBlock();
 
-        if (!isLog(start.getType()) || storage.isPlayerPlaced(start)) {
+        if (!isLog(start.getType()) || isLeaves(start.getType())
+                || isPlayerPlaced(start)) {
             return;
         }
 
@@ -62,8 +60,12 @@ public final class TreeChopperListener implements Listener {
         try {
             for (Block block : tree) {
 
-                if (block.getType().isAir()
-                        || storage.isPlayerPlaced(block)) {
+                Material type = block.getType();
+
+                if (type.isAir()
+                        || isLeaves(type)
+                        || !isLog(type)
+                        || isPlayerPlaced(block)) {
                     continue;
                 }
 
@@ -73,9 +75,7 @@ public final class TreeChopperListener implements Listener {
                     break;
                 }
 
-                if (!player.breakBlock(block)) {
-                    break;
-                }
+                player.breakBlock(block);
             }
         } finally {
             processing.remove(playerId);
@@ -98,8 +98,11 @@ public final class TreeChopperListener implements Listener {
                 continue;
             }
 
-            if (!isLog(current.getType())
-                    || storage.isPlayerPlaced(current)) {
+            Material type = current.getType();
+
+            if (!isLog(type)
+                    || isLeaves(type)
+                    || isPlayerPlaced(current)) {
                 continue;
             }
 
@@ -135,10 +138,19 @@ public final class TreeChopperListener implements Listener {
     private boolean isLog(Material material) {
         String name = material.name();
 
+        // Только брёвна и блоки древесины, без досок.
         return name.endsWith("_LOG")
                 || name.endsWith("_WOOD")
                 || name.endsWith("_STEM")
                 || name.endsWith("_HYPHAE");
+    }
+
+    private boolean isLeaves(Material material) {
+        return Tag.LEAVES.isTagged(material);
+    }
+
+    private boolean isPlayerPlaced(Block block) {
+        return storage.isPlayerPlaced(block);
     }
 
     private boolean isAxe(Material material) {
