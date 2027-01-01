@@ -1,3 +1,4 @@
+
 package org.ourworld.fireflies;
 
 import org.bukkit.Bukkit;
@@ -27,11 +28,9 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
-    // Основные настройки
     private static final long UPDATE_INTERVAL = 2L;
     private static final long CHUNK_SCAN_INTERVAL = 100L;
 
@@ -43,10 +42,11 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
     private static final int CANDIDATE_ATTEMPTS = 16;
 
-    // Скорость движения
+    // Не более двух попыток поиска места за один тик.
+    private static final int SCAN_ATTEMPTS_PER_TICK = 2;
+
     private static final double MAX_FLY_SPEED = 0.045;
 
-    // Частицы
     private static final Particle.DustOptions FIREFLY_CORE =
             new Particle.DustOptions(
                     Color.fromRGB(215, 255, 115),
@@ -65,8 +65,17 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     private final Set<ChunkKey> processedChunks =
             new HashSet<>();
 
-    private final Map<UUID, Long> lastPlayerMovement =
+    private final Map<ChunkKey, ScanJob> pendingScans =
             new HashMap<>();
+
+    private final Set<UUID> lastPlayerMovement =
+            new HashSet<>();
+
+    private final Map<UUID, Long> movementTicks =
+            new HashMap<>();
+
+    private final ArrayDeque<ChunkKey> scanQueue =
+            new ArrayDeque<>();
 
     private BukkitTask updateTask;
 
@@ -78,7 +87,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(this, this);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
-            lastPlayerMovement.put(
+            movementTicks.put(
                     player.getUniqueId(),
                     currentTick
             );
@@ -93,7 +102,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 UPDATE_INTERVAL
         );
 
-        getLogger().info("OurWorldFireflies enabled.");
+        getLogger().info("OurWorldFireflies enabled safely.");
     }
 
     @Override
@@ -105,9 +114,50 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
         colonies.clear();
         processedChunks.clear();
-        lastPlayerMovement.clear();
+        pendingScans.clear();
+        scanQueue.clear();
+        movementTicks.clear();
 
         getLogger().info("OurWorldFireflies disabled.");
+    }
+
+    // --------------------------------------------------
+    // БЕЗОПАСНАЯ РАБОТА С ЧАНКАМИ
+    // --------------------------------------------------
+
+    private boolean isChunkLoaded(World world, int x, int z) {
+        return world.isChunkLoaded(x >> 4, z >> 4);
+    }
+
+    private Block safeBlockAt(World world, int x, int y, int z) {
+
+        if (y < world.getMinHeight()
+                || y >= world.getMaxHeight()) {
+            return null;
+        }
+
+        if (!isChunkLoaded(world, x, z)) {
+            return null;
+        }
+
+        return world.getBlockAt(x, y, z);
+    }
+
+    private Integer safeHighestBlockY(
+            World world,
+            int x,
+            int z
+    ) {
+
+        if (!isChunkLoaded(world, x, z)) {
+            return null;
+        }
+
+        return world.getHighestBlockYAt(
+                x,
+                z,
+                HeightMap.MOTION_BLOCKING_NO_LEAVES
+        );
     }
 
     // --------------------------------------------------
@@ -116,26 +166,173 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onChunkLoad(ChunkLoadEvent event) {
-        processChunk(event.getChunk());
+
+        if (event.getWorld().getEnvironment()
+                != World.Environment.NORMAL) {
+            return;
+        }
+
+        enqueueChunk(
+                event.getWorld(),
+                event.getChunk().getX(),
+                event.getChunk().getZ()
+        );
     }
 
     @EventHandler
     public void onChunkUnload(ChunkUnloadEvent event) {
 
-        var chunk = event.getChunk();
-
         ChunkKey key = new ChunkKey(
-                chunk.getWorld().getUID(),
-                chunk.getX(),
-                chunk.getZ()
+                event.getWorld().getUID(),
+                event.getChunk().getX(),
+                event.getChunk().getZ()
         );
 
         colonies.remove(key);
         processedChunks.remove(key);
+        pendingScans.remove(key);
+
+        // Старые элементы очереди безопасно пропускаются.
     }
 
     // --------------------------------------------------
-    // ОТСЛЕЖИВАНИЕ ДВИЖЕНИЯ ИГРОКА
+    // ОЧЕРЕДЬ ПОИСКА КОЛОНИЙ
+    // --------------------------------------------------
+
+    private void enqueueChunk(World world, int x, int z) {
+
+        if (world.getEnvironment()
+                != World.Environment.NORMAL) {
+            return;
+        }
+
+        if (!world.isChunkLoaded(x, z)) {
+            return;
+        }
+
+        ChunkKey key = new ChunkKey(
+                world.getUID(),
+                x,
+                z
+        );
+
+        if (processedChunks.contains(key)
+                || pendingScans.containsKey(key)) {
+            return;
+        }
+
+        long seed =
+                world.getUID().getMostSignificantBits()
+                ^ (long) x * 341873128712L
+                ^ (long) z * 132897987541L;
+
+        ScanJob job = new ScanJob(
+                world,
+                x,
+                z,
+                new Random(seed)
+        );
+
+        pendingScans.put(key, job);
+        scanQueue.addLast(key);
+    }
+
+    private void processScanQueue() {
+
+        int budget = SCAN_ATTEMPTS_PER_TICK;
+
+        while (budget > 0 && !scanQueue.isEmpty()) {
+
+            ChunkKey key = scanQueue.removeFirst();
+
+            ScanJob job = pendingScans.get(key);
+
+            if (job == null) {
+                continue;
+            }
+
+            if (!job.world.isChunkLoaded(job.chunkX, job.chunkZ)) {
+                pendingScans.remove(key);
+                continue;
+            }
+
+            processScanAttempt(job);
+
+            budget--;
+
+            if (job.attempts >= CANDIDATE_ATTEMPTS) {
+
+                finishScan(job, key);
+
+                pendingScans.remove(key);
+                processedChunks.add(key);
+
+            } else {
+                scanQueue.addLast(key);
+            }
+        }
+    }
+
+    private void processScanAttempt(ScanJob job) {
+
+        int x = (job.chunkX << 4)
+                + job.random.nextInt(16);
+
+        int z = (job.chunkZ << 4)
+                + job.random.nextInt(16);
+
+        HabitatCandidate candidate =
+                findHabitat(job.world, x, z);
+
+        if (candidate != null) {
+            job.candidates.add(candidate);
+        }
+
+        job.attempts++;
+    }
+
+    private void finishScan(ScanJob job, ChunkKey key) {
+
+        if (job.candidates.isEmpty()) {
+            return;
+        }
+
+        HabitatCandidate selected =
+                job.candidates.get(
+                        job.random.nextInt(job.candidates.size())
+                );
+
+        double chance = switch (selected.habitat) {
+            case MOSS -> 0.12;
+            case RIVER_BANK -> 0.16;
+            case LAKE_BANK -> 0.14;
+            case SWAMP -> 0.18;
+            case FLOWER_FOREST -> 0.10;
+            case FOREST_CLEARING -> 0.04;
+        };
+
+        if (job.random.nextDouble() > chance) {
+            return;
+        }
+
+        int count = MIN_COLONY_SIZE
+                + job.random.nextInt(
+                        MAX_COLONY_SIZE - MIN_COLONY_SIZE + 1
+                );
+
+        colonies.put(
+                key,
+                new FireflyColony(
+                        job.world,
+                        selected.location,
+                        count,
+                        job.random
+                )
+        );
+    }
+
+    // --------------------------------------------------
+    // ДВИЖЕНИЕ ИГРОКОВ
     // --------------------------------------------------
 
     @EventHandler
@@ -152,9 +349,8 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         double distanceSquared =
                 dx * dx + dy * dy + dz * dz;
 
-        // Поворот головы не считается движением.
         if (distanceSquared > 0.0025) {
-            lastPlayerMovement.put(
+            movementTicks.put(
                     event.getPlayer().getUniqueId(),
                     currentTick
             );
@@ -163,9 +359,49 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        lastPlayerMovement.remove(
-                event.getPlayer().getUniqueId()
+        movementTicks.remove(event.getPlayer().getUniqueId());
+    }
+
+    private boolean isPlayerMoving(Player player) {
+
+        long lastMove = movementTicks.getOrDefault(
+                player.getUniqueId(),
+                currentTick
         );
+
+        return currentTick - lastMove <= 12L;
+    }
+
+    // --------------------------------------------------
+    // ПОИСК ЧАНКОВ ВОКРУГ ИГРОКА
+    // --------------------------------------------------
+
+    private void scanAroundPlayer(Player player) {
+
+        World world = player.getWorld();
+
+        if (world.getEnvironment()
+                != World.Environment.NORMAL) {
+            return;
+        }
+
+        int centerX = player.getLocation().getChunk().getX();
+        int centerZ = player.getLocation().getChunk().getZ();
+
+        int radius = 4;
+
+        for (int x = centerX - radius;
+             x <= centerX + radius;
+             x++) {
+
+            for (int z = centerZ - radius;
+                 z <= centerZ + radius;
+                 z++) {
+
+                // Не вызываем getChunkAt для незагруженных чанков.
+                enqueueChunk(world, x, z);
+            }
+        }
     }
 
     // --------------------------------------------------
@@ -176,13 +412,25 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
         currentTick += UPDATE_INTERVAL;
 
-        if (currentTick % CHUNK_SCAN_INTERVAL < UPDATE_INTERVAL) {
+        if (currentTick % CHUNK_SCAN_INTERVAL
+                < UPDATE_INTERVAL) {
+
             for (Player player : Bukkit.getOnlinePlayers()) {
                 scanAroundPlayer(player);
             }
         }
 
-        for (FireflyColony colony : colonies.values()) {
+        processScanQueue();
+
+        for (FireflyColony colony :
+                new ArrayList<>(colonies.values())) {
+
+            if (!colony.world.isChunkLoaded(
+                    colony.chunkX,
+                    colony.chunkZ
+            )) {
+                continue;
+            }
 
             if (!isNight(colony.world)) {
                 continue;
@@ -211,126 +459,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     }
 
     // --------------------------------------------------
-    // ПОИСК ЗАГРУЖЕННЫХ ЧАНКОВ
-    // --------------------------------------------------
-
-    private void scanAroundPlayer(Player player) {
-
-        if (player.getWorld().getEnvironment()
-                != World.Environment.NORMAL) {
-            return;
-        }
-
-        var center = player.getLocation().getChunk();
-
-        int radius = 4;
-
-        for (int x = center.getX() - radius;
-             x <= center.getX() + radius;
-             x++) {
-
-            for (int z = center.getZ() - radius;
-                 z <= center.getZ() + radius;
-                 z++) {
-
-                if (player.getWorld().isChunkLoaded(x, z)) {
-                    processChunk(
-                            player.getWorld().getChunkAt(x, z)
-                    );
-                }
-            }
-        }
-    }
-
-    private void processChunk(org.bukkit.Chunk chunk) {
-
-        if (chunk.getWorld().getEnvironment()
-                != World.Environment.NORMAL) {
-            return;
-        }
-
-        ChunkKey key = new ChunkKey(
-                chunk.getWorld().getUID(),
-                chunk.getX(),
-                chunk.getZ()
-        );
-
-        if (!processedChunks.add(key)) {
-            return;
-        }
-
-        FireflyColony colony = createColony(chunk);
-
-        if (colony != null) {
-            colonies.put(key, colony);
-        }
-    }
-
-    // --------------------------------------------------
-    // СОЗДАНИЕ КОЛОНИИ
-    // --------------------------------------------------
-
-    private FireflyColony createColony(org.bukkit.Chunk chunk) {
-
-        long seed =
-                chunk.getWorld().getUID().getMostSignificantBits()
-                ^ (long) chunk.getX() * 341873128712L
-                ^ (long) chunk.getZ() * 132897987541L;
-
-        Random random = new Random(seed);
-
-        List<HabitatCandidate> candidates = new ArrayList<>();
-
-        for (int attempt = 0;
-             attempt < CANDIDATE_ATTEMPTS;
-             attempt++) {
-
-            int x = (chunk.getX() << 4) + random.nextInt(16);
-            int z = (chunk.getZ() << 4) + random.nextInt(16);
-
-            HabitatCandidate candidate =
-                    findHabitat(chunk.getWorld(), x, z);
-
-            if (candidate != null) {
-                candidates.add(candidate);
-            }
-        }
-
-        if (candidates.isEmpty()) {
-            return null;
-        }
-
-        HabitatCandidate selected =
-                candidates.get(random.nextInt(candidates.size()));
-
-        double chance = switch (selected.habitat) {
-            case MOSS -> 0.12;
-            case RIVER_BANK -> 0.16;
-            case LAKE_BANK -> 0.14;
-            case SWAMP -> 0.18;
-            case FLOWER_FOREST -> 0.10;
-            case FOREST_CLEARING -> 0.04;
-        };
-
-        if (random.nextDouble() > chance) {
-            return null;
-        }
-
-        int count = MIN_COLONY_SIZE
-                + random.nextInt(
-                        MAX_COLONY_SIZE - MIN_COLONY_SIZE + 1
-                );
-
-        return new FireflyColony(
-                chunk.getWorld(),
-                selected.location,
-                count,
-                random
-        );
-    }
-
-    // --------------------------------------------------
-    // ОПРЕДЕЛЕНИЕ МЕСТ ОБИТАНИЯ
+    // СОЗДАНИЕ МЕСТ ОБИТАНИЯ
     // --------------------------------------------------
 
     private HabitatCandidate findHabitat(
@@ -339,13 +468,22 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             int z
     ) {
 
-        int surfaceY = world.getHighestBlockYAt(
+        Integer surfaceY = safeHighestBlockY(world, x, z);
+
+        if (surfaceY == null) {
+            return null;
+        }
+
+        Block surface = safeBlockAt(
+                world,
                 x,
-                z,
-                HeightMap.MOTION_BLOCKING_NO_LEAVES
+                surfaceY,
+                z
         );
 
-        Block surface = world.getBlockAt(x, surfaceY, z);
+        if (surface == null) {
+            return null;
+        }
 
         String biome = world.getBiome(
                 x,
@@ -353,7 +491,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 z
         ).name();
 
-        // Пещеры, океаны и замёрзшие реки исключены.
         if (biome.equals("LUSH_CAVES")
                 || biome.contains("OCEAN")
                 || biome.contains("FROZEN_RIVER")) {
@@ -393,17 +530,14 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             return null;
         }
 
-        // Мох может находиться в любом биоме.
         if (isNearMoss(ground)) {
             return candidate(world, ground, Habitat.MOSS);
         }
 
-        // Обычные и мангровые болота.
         if (biome.contains("SWAMP")) {
             return candidate(world, ground, Habitat.SWAMP);
         }
 
-        // Небольшие реки.
         if (biome.equals("RIVER")
                 && hasNearbyWater(world, ground, 4)) {
 
@@ -414,7 +548,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             );
         }
 
-        // Небольшие озёра.
         if (hasNearbySmallLake(world, ground, 4)) {
             return candidate(
                     world,
@@ -423,7 +556,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             );
         }
 
-        // Цветочные леса.
         if (biome.equals("FLOWER_FOREST")
                 && ground.getType() == Material.GRASS_BLOCK
                 && isOpenClearing(world, ground)) {
@@ -435,7 +567,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             );
         }
 
-        // Обычные лесные поляны.
         if (biome.contains("FOREST")
                 && ground.getType() == Material.GRASS_BLOCK
                 && isOpenClearing(world, ground)) {
@@ -467,7 +598,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     }
 
     // --------------------------------------------------
-    // ПОИСК БЕРЕГОВ
+    // БЕРЕГА
     // --------------------------------------------------
 
     private Block findNearbyBank(
@@ -490,17 +621,26 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                     int bx = x + dx;
                     int bz = z + dz;
 
-                    if (!world.isChunkLoaded(bx >> 4, bz >> 4)) {
+                    Integer y = safeHighestBlockY(
+                            world,
+                            bx,
+                            bz
+                    );
+
+                    if (y == null) {
                         continue;
                     }
 
-                    int y = world.getHighestBlockYAt(
+                    Block block = safeBlockAt(
+                            world,
                             bx,
-                            bz,
-                            HeightMap.MOTION_BLOCKING_NO_LEAVES
+                            y,
+                            bz
                     );
 
-                    Block block = world.getBlockAt(bx, y, bz);
+                    if (block == null) {
+                        continue;
+                    }
 
                     if (isSuitableGround(block.getType())
                             && Math.abs(y - waterY) <= 2
@@ -525,18 +665,15 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             for (int dz = -radius; dz <= radius; dz++) {
                 for (int dy = -1; dy <= 1; dy++) {
 
-                    int x = center.getX() + dx;
-                    int z = center.getZ() + dz;
-
-                    if (!world.isChunkLoaded(x >> 4, z >> 4)) {
-                        continue;
-                    }
-
-                    if (world.getBlockAt(
-                            x,
+                    Block block = safeBlockAt(
+                            world,
+                            center.getX() + dx,
                             center.getY() + dy,
-                            z
-                    ).getType() == Material.WATER) {
+                            center.getZ() + dz
+                    );
+
+                    if (block != null
+                            && block.getType() == Material.WATER) {
                         return true;
                     }
                 }
@@ -547,7 +684,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     }
 
     // --------------------------------------------------
-    // ОПРЕДЕЛЕНИЕ НЕБОЛЬШИХ ОЗЁР
+    // НЕБОЛЬШИЕ ОЗЁРА
     // --------------------------------------------------
 
     private boolean hasNearbySmallLake(
@@ -564,17 +701,23 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                     int y = center.getY() + dy;
                     int z = center.getZ() + dz;
 
-                    if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                    Block waterBlock = safeBlockAt(
+                            world,
+                            x,
+                            y,
+                            z
+                    );
+
+                    if (waterBlock == null
+                            || waterBlock.getType() != Material.WATER) {
                         continue;
                     }
 
-                    Block waterBlock = world.getBlockAt(x, y, z);
-
-                    if (waterBlock.getType() != Material.WATER) {
-                        continue;
-                    }
-
-                    String waterBiome = world.getBiome(x, y, z).name();
+                    String waterBiome = world.getBiome(
+                            x,
+                            y,
+                            z
+                    ).name();
 
                     if (waterBiome.contains("OCEAN")
                             || waterBiome.equals("RIVER")
@@ -631,10 +774,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 int nx = x + direction[0];
                 int nz = z + direction[1];
 
-                if (!world.isChunkLoaded(nx >> 4, nz >> 4)) {
-                    continue;
-                }
-
                 long next = packXZ(nx, nz);
 
                 if (visited.contains(next)) {
@@ -645,11 +784,15 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
                 for (int dy = -1; dy <= 1; dy++) {
 
-                    if (world.getBlockAt(
+                    Block block = safeBlockAt(
+                            world,
                             nx,
                             startY + dy,
                             nz
-                    ).getType() == Material.WATER) {
+                    );
+
+                    if (block != null
+                            && block.getType() == Material.WATER) {
 
                         water = true;
                         break;
@@ -690,15 +833,21 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
     private boolean isNearMoss(Block center) {
 
+        World world = center.getWorld();
+
         for (int dx = -4; dx <= 4; dx++) {
             for (int dz = -4; dz <= 4; dz++) {
                 for (int dy = -2; dy <= 2; dy++) {
 
-                    if (center.getRelative(
-                            dx,
-                            dy,
-                            dz
-                    ).getType() == Material.MOSS_BLOCK) {
+                    Block block = safeBlockAt(
+                            world,
+                            center.getX() + dx,
+                            center.getY() + dy,
+                            center.getZ() + dz
+                    );
+
+                    if (block != null
+                            && block.getType() == Material.MOSS_BLOCK) {
                         return true;
                     }
                 }
@@ -717,11 +866,15 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             Block ground
     ) {
 
-        if (world.getBlockAt(
+        Block centerAbove = safeBlockAt(
+                world,
                 ground.getX(),
                 ground.getY() + 1,
                 ground.getZ()
-        ).getLightFromSky() < 12) {
+        );
+
+        if (centerAbove == null
+                || centerAbove.getLightFromSky() < 12) {
             return false;
         }
 
@@ -733,23 +886,22 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 int x = ground.getX() + dx;
                 int z = ground.getZ() + dz;
 
-                if (!world.isChunkLoaded(x >> 4, z >> 4)) {
+                Integer y = safeHighestBlockY(world, x, z);
+
+                if (y == null
+                        || Math.abs(y - ground.getY()) > 2) {
                     continue;
                 }
 
-                int y = world.getHighestBlockYAt(
+                Block above = safeBlockAt(
+                        world,
                         x,
-                        z,
-                        HeightMap.MOTION_BLOCKING_NO_LEAVES
+                        y + 1,
+                        z
                 );
 
-                if (Math.abs(y - ground.getY()) > 2) {
-                    continue;
-                }
-
-                Block above = world.getBlockAt(x, y + 1, z);
-
-                if (above.isPassable()
+                if (above != null
+                        && above.isPassable()
                         && above.getLightFromSky() >= 10) {
                     openPositions++;
                 }
@@ -760,7 +912,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     }
 
     // --------------------------------------------------
-    // ПРОВЕРКА ПОВЕРХНОСТИ И ПРЕПЯТСТВИЙ
+    // ПОВЕРХНОСТЬ И ПРЕПЯТСТВИЯ
     // --------------------------------------------------
 
     private boolean hasSkyAccess(
@@ -770,9 +922,14 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
         for (int y = 1; y <= 6; y++) {
 
-            Block above = ground.getRelative(0, y, 0);
+            Block above = safeBlockAt(
+                    world,
+                    ground.getX(),
+                    ground.getY() + y,
+                    ground.getZ()
+            );
 
-            if (!above.isPassable()) {
+            if (above == null || !above.isPassable()) {
                 return false;
             }
         }
@@ -791,19 +948,24 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         int blockY = (int) Math.floor(y);
         int blockZ = (int) Math.floor(z);
 
-        if (!world.getBlockAt(
+        Block first = safeBlockAt(
+                world,
                 blockX,
                 blockY,
                 blockZ
-        ).isPassable()) {
-            return false;
-        }
+        );
 
-        return world.getBlockAt(
+        Block second = safeBlockAt(
+                world,
                 blockX,
                 blockY + 1,
                 blockZ
-        ).isPassable();
+        );
+
+        return first != null
+                && second != null
+                && first.isPassable()
+                && second.isPassable();
     }
 
     private boolean isPathClear(
@@ -895,16 +1057,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         return nearest;
     }
 
-    private boolean isPlayerMoving(Player player) {
-
-        long lastMove = lastPlayerMovement.getOrDefault(
-                player.getUniqueId(),
-                currentTick
-        );
-
-        return currentTick - lastMove <= 12L;
-    }
-
     // --------------------------------------------------
     // ПОВЕДЕНИЕ СВЕТЛЯЧКОВ
     // --------------------------------------------------
@@ -960,10 +1112,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         moveFirefly(colony.world, firefly);
     }
 
-    // --------------------------------------------------
-    // ИСПУГ
-    // --------------------------------------------------
-
     private void setFleeTarget(
             Firefly firefly,
             Player player,
@@ -1013,10 +1161,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         firefly.nextTargetTick = firefly.modeUntil;
     }
 
-    // --------------------------------------------------
-    // ЛЮБОПЫТСТВО
-    // --------------------------------------------------
-
     private void setCuriousTarget(
             Firefly firefly,
             Player player,
@@ -1051,10 +1195,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         firefly.nextTargetTick = firefly.modeUntil;
     }
 
-    // --------------------------------------------------
-    // ОБЫЧНЫЙ ПОЛЁТ
-    // --------------------------------------------------
-
     private void setFreeTarget(
             Firefly firefly,
             FireflyColony colony,
@@ -1082,7 +1222,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 + Math.sin(angle) * radius;
 
         firefly.mode = FlightMode.FREE;
-
         firefly.modeUntil = 0L;
 
         firefly.nextTargetTick =
@@ -1090,7 +1229,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     }
 
     // --------------------------------------------------
-    // ПЕРЕМЕЩЕНИЕ И КОЛЛИЗИЯ
+    // ПЕРЕМЕЩЕНИЕ И СТОЛКНОВЕНИЯ
     // --------------------------------------------------
 
     private void moveFirefly(
@@ -1107,9 +1246,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         );
 
         if (distance < 0.12) {
-
             firefly.nextTargetTick = currentTick;
-
             return;
         }
 
@@ -1142,7 +1279,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
             firefly.z = nextZ;
 
         } else {
-
             chooseAvoidanceTarget(firefly);
         }
     }
@@ -1177,7 +1313,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     }
 
     // --------------------------------------------------
-    // ВИЗУАЛЬНОЕ ОТОБРАЖЕНИЕ
+    // ОТОБРАЖЕНИЕ
     // --------------------------------------------------
 
     private void renderFirefly(
@@ -1192,7 +1328,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 firefly.z
         );
 
-        // Основная частица светлячка.
         world.spawnParticle(
                 Particle.FIREFLY,
                 location,
@@ -1203,7 +1338,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 0.0
         );
 
-        // Яркая точка.
         world.spawnParticle(
                 Particle.DUST,
                 location,
@@ -1215,7 +1349,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
                 FIREFLY_CORE
         );
 
-        // Мягкий ореол.
         world.spawnParticle(
                 Particle.DUST,
                 location,
@@ -1240,7 +1373,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     }
 
     // --------------------------------------------------
-    // ТИПЫ И МОДЕЛИ
+    // МОДЕЛИ
     // --------------------------------------------------
 
     private enum Habitat {
@@ -1271,6 +1404,31 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     ) {
     }
 
+    private static final class ScanJob {
+
+        private final World world;
+        private final int chunkX;
+        private final int chunkZ;
+        private final Random random;
+
+        private final List<HabitatCandidate> candidates =
+                new ArrayList<>();
+
+        private int attempts;
+
+        private ScanJob(
+                World world,
+                int chunkX,
+                int chunkZ,
+                Random random
+        ) {
+            this.world = world;
+            this.chunkX = chunkX;
+            this.chunkZ = chunkZ;
+            this.random = random;
+        }
+    }
+
     // --------------------------------------------------
     // КОЛОНИЯ
     // --------------------------------------------------
@@ -1278,8 +1436,10 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
     private static final class FireflyColony {
 
         private final World world;
-
         private final Location center;
+
+        private final int chunkX;
+        private final int chunkZ;
 
         private final List<Firefly> fireflies =
                 new ArrayList<>();
@@ -1293,6 +1453,9 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
 
             this.world = world;
             this.center = center.clone();
+
+            this.chunkX = center.getBlockX() >> 4;
+            this.chunkZ = center.getBlockZ() >> 4;
 
             for (int i = 0; i < count; i++) {
 
@@ -1346,7 +1509,6 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         private FlightMode mode = FlightMode.FREE;
 
         private long modeUntil;
-
         private long nextTargetTick;
 
         private Firefly(
@@ -1370,9 +1532,7 @@ public final class OurWorldFireflies extends JavaPlugin implements Listener {
         private double distanceSquared(Location location) {
 
             double dx = x - location.getX();
-
             double dy = y - (location.getY() + 1.0);
-
             double dz = z - location.getZ();
 
             return dx * dx + dy * dy + dz * dz;
