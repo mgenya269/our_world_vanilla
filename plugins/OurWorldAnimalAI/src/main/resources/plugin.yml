@@ -1,0 +1,25 @@
+
+name: OurWorldAnimalAI
+version: 1.0.0
+main: org.ourworld.animalai.OurWorldAnimalAI
+api-version: '26.1'
+
+description: Advanced animal AI for OUR WORLD Vanilla+
+author: OUR WORLD
+
+commands:
+  owai:
+    description: Управление искусственным интеллектом животных
+    usage: /owai help
+    permission: ourworld.animalai.use
+
+permissions:
+  ourworld.animalai.use:
+    description: Просмотр информации и использование команд AnimalAI
+    default: true
+
+  ourworld.animalai.admin:
+    description: Полное управление OurWorldAnimalAI
+    default: op
+    children:
+      ourworld.animalai.use: true
