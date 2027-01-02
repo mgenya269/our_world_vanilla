@@ -6,6 +6,8 @@ import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import org.ourworld.animalai.OurWorldAnimalAI;
+import org.ourworld.animalai.family.FamilyManager;
 import org.ourworld.animalai.memory.AnimalMemory;
 import org.ourworld.animalai.memory.MemoryManager;
 import org.ourworld.animalai.personality.Personality;
@@ -22,12 +24,20 @@ public final class FamilyBehavior extends AnimalBehavior {
             EntityType.TURTLE
     );
 
+    private final FamilyManager familyManager;
+
     public FamilyBehavior(
             JavaPlugin plugin,
             PersonalityManager personalityManager,
             MemoryManager memoryManager
     ) {
         super(plugin, personalityManager, memoryManager);
+
+        if (plugin instanceof OurWorldAnimalAI animalAI) {
+            this.familyManager = animalAI.getFamilyManager();
+        } else {
+            this.familyManager = null;
+        }
     }
 
     @Override
@@ -40,6 +50,7 @@ public final class FamilyBehavior extends AnimalBehavior {
     public void update(LivingEntity animal) {
         if (!canProcess(animal)
                 || !supports(animal)
+                || familyManager == null
                 || !plugin.getConfig().getBoolean(
                         "families.enabled",
                         true
@@ -59,54 +70,53 @@ public final class FamilyBehavior extends AnimalBehavior {
                 Set.of(animal.getType())
         );
 
-        if (nearby.isEmpty()) {
-            return;
-        }
-
-        boolean youngAnimal = isYoung(animal);
-
-        int adults = 0;
-        int young = 0;
+        int nearbyRelatives = 0;
+        int nearbyParents = 0;
+        int nearbyChildren = 0;
 
         for (LivingEntity other : nearby) {
-            if (other.getType() != animal.getType()
-                    || !isClose(animal, other, radius)) {
+            if (!familyManager.areRelated(animal, other)) {
                 continue;
             }
 
-            if (isYoung(other)) {
-                young++;
-            } else {
-                adults++;
+            nearbyRelatives++;
+
+            if (isYoung(animal) && !isYoung(other)) {
+                nearbyParents++;
+            }
+
+            if (!isYoung(animal) && isYoung(other)) {
+                nearbyChildren++;
             }
         }
 
-        if (youngAnimal && adults > 0) {
+        if (nearbyParents > 0) {
             remember(
                     animal,
                     AnimalMemory.MemoryType.ANIMAL_INTERACTION,
-                    "Детёныш находится рядом со взрослыми животными своего вида."
+                    "Рядом находятся взрослые родственники."
             );
         }
 
-        if (!youngAnimal && young > 0) {
+        if (nearbyChildren > 0) {
             remember(
                     animal,
                     AnimalMemory.MemoryType.ANIMAL_INTERACTION,
-                    "Взрослое животное находится рядом с детёнышами своего вида."
+                    "Рядом находятся детёныши из семьи."
             );
         }
 
-        Personality personality = getPersonality(animal);
+        if (nearbyRelatives > 0) {
+            Personality personality = getPersonality(animal);
 
-        if (personality != null
-                && personality.getSociability() >= 70
-                && adults + young >= 2) {
-            remember(
-                    animal,
-                    AnimalMemory.MemoryType.ANIMAL_INTERACTION,
-                    "Животное находится рядом с несколькими сородичами."
-            );
+            if (personality != null
+                    && personality.getSociability() >= 70) {
+                remember(
+                        animal,
+                        AnimalMemory.MemoryType.ANIMAL_INTERACTION,
+                        "Животное взаимодействует с членами своей семьи."
+                );
+            }
         }
     }
 
@@ -128,8 +138,14 @@ public final class FamilyBehavior extends AnimalBehavior {
                 && !ageable.isAdult();
     }
 
+    /**
+     * Возвращает количество обнаруженных родственников
+     * в радиусе наблюдения вместе с самим животным.
+     */
     public int getNearbyFamilySize(LivingEntity animal) {
-        if (!canProcess(animal) || !supports(animal)) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || familyManager == null) {
             return 0;
         }
 
@@ -139,15 +155,30 @@ public final class FamilyBehavior extends AnimalBehavior {
             return 1;
         }
 
-        return findNearbyAnimals(
+        List<LivingEntity> nearby = findNearbyAnimals(
                 animal,
                 radius,
                 Set.of(animal.getType())
-        ).size() + 1;
+        );
+
+        int relatives = 0;
+
+        for (LivingEntity other : nearby) {
+            if (familyManager.areRelated(animal, other)) {
+                relatives++;
+            }
+        }
+
+        return relatives + 1;
     }
 
+    /**
+     * Проверяет, есть ли рядом именно родственный детёныш.
+     */
     public boolean hasNearbyYoung(LivingEntity animal) {
-        if (!canProcess(animal) || !supports(animal)) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || familyManager == null) {
             return false;
         }
 
@@ -161,6 +192,42 @@ public final class FamilyBehavior extends AnimalBehavior {
                 animal,
                 radius,
                 Set.of(animal.getType())
-        ).stream().anyMatch(this::isYoung);
+        ).stream().anyMatch(other ->
+                isYoung(other)
+                        && familyManager.areRelated(animal, other)
+        );
+    }
+
+    public boolean hasNearbyParents(LivingEntity animal) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || familyManager == null) {
+            return false;
+        }
+
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
+            return false;
+        }
+
+        return findNearbyAnimals(
+                animal,
+                radius,
+                Set.of(animal.getType())
+        ).stream().anyMatch(other ->
+                !isYoung(other)
+                        && familyManager.areRelated(animal, other)
+        );
+    }
+
+    public int getKnownFamilySize(LivingEntity animal) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || familyManager == null) {
+            return 0;
+        }
+
+        return familyManager.getFamilySize(animal);
     }
 }
