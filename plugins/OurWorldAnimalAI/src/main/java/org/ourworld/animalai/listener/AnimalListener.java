@@ -13,6 +13,7 @@ import org.bukkit.event.world.EntitiesLoadEvent;
 
 import org.ourworld.animalai.OurWorldAnimalAI;
 import org.ourworld.animalai.family.FamilyManager;
+import org.ourworld.animalai.personality.PersonalityManager;
 
 public final class AnimalListener implements Listener {
 
@@ -23,8 +24,8 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Обрабатывает появление животных:
-     * естественный спавн, размножение и другие причины.
+     * Регистрирует животных при появлении.
+     * Ванильный спавн не изменяется.
      */
     @EventHandler(
             priority = EventPriority.NORMAL,
@@ -35,29 +36,64 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Регистрирует настоящих родителей детёныша.
-     * Используется ванильное событие размножения.
-     * Само размножение плагин не изменяет.
+     * Обрабатывает ванильное размножение.
+     *
+     * Сначала пробуем передать детёнышу характеристики родителей.
+     * Если наследование недоступно или выключено, сохраняется
+     * обычная случайная генерация личности.
+     *
+     * Само событие размножения не изменяется.
      */
     @EventHandler(
             priority = EventPriority.MONITOR,
             ignoreCancelled = true
     )
     public void onAnimalBreed(EntityBreedEvent event) {
-        FamilyManager familyManager =
-                plugin.getFamilyManager();
-
-        if (familyManager == null) {
-            return;
-        }
-
         LivingEntity child = event.getEntity();
         LivingEntity mother = event.getMother();
         LivingEntity father = event.getFather();
 
-        if (!familyManager.isSupported(child)
+        PersonalityManager personalityManager =
+                plugin.getPersonalityManager();
+
+        if (personalityManager == null
+                || !personalityManager.isSupported(child)) {
+            return;
+        }
+
+        boolean inherited = personalityManager.inheritFromParents(
+                child,
+                mother,
+                father
+        );
+
+        if (!inherited) {
+            personalityManager.getOrCreate(child);
+        }
+
+        if (plugin.getDataStorage() != null) {
+            plugin.getDataStorage().track(child);
+        }
+
+        registerFamily(mother, father, child);
+    }
+
+    /**
+     * Сохраняет родственные связи для видов,
+     * поддерживаемых FamilyManager.
+     */
+    private void registerFamily(
+            LivingEntity mother,
+            LivingEntity father,
+            LivingEntity child
+    ) {
+        FamilyManager familyManager =
+                plugin.getFamilyManager();
+
+        if (familyManager == null
                 || !familyManager.isSupported(mother)
-                || !familyManager.isSupported(father)) {
+                || !familyManager.isSupported(father)
+                || !familyManager.isSupported(child)) {
             return;
         }
 
@@ -69,9 +105,7 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Обрабатывает загрузку сущностей вместе с чанком.
-     * Позволяет зарегистрировать животных,
-     * существовавших до запуска плагина.
+     * Регистрирует животных, загруженных вместе с чанком.
      */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onEntitiesLoad(EntitiesLoadEvent event) {
@@ -83,20 +117,25 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Удаляет данные умершего животного.
+     * Удаляет временную запись и семейные связи умершего животного.
      */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onAnimalDeath(EntityDeathEvent event) {
         LivingEntity animal = event.getEntity();
 
-        if (plugin.getPersonalityManager() == null
-                || !plugin.getPersonalityManager().isSupported(animal)) {
+        PersonalityManager personalityManager =
+                plugin.getPersonalityManager();
+
+        if (personalityManager == null
+                || !personalityManager.isSupported(animal)) {
             return;
         }
 
-        plugin.getDataStorage().remove(
-                animal.getUniqueId()
-        );
+        if (plugin.getDataStorage() != null) {
+            plugin.getDataStorage().remove(
+                    animal.getUniqueId()
+            );
+        }
 
         FamilyManager familyManager =
                 plugin.getFamilyManager();
@@ -109,9 +148,8 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Регистрирует только поддерживаемые виды.
-     * Создаёт индивидуальность, если она ещё отсутствует,
-     * и обновляет учётную запись животного.
+     * Регистрирует только виды из списка плагина.
+     * Существующая личность не перезаписывается.
      */
     private void registerAnimal(LivingEntity animal) {
         if (animal == null
@@ -120,12 +158,18 @@ public final class AnimalListener implements Listener {
             return;
         }
 
-        if (plugin.getPersonalityManager() == null
-                || !plugin.getPersonalityManager().isSupported(animal)) {
+        PersonalityManager personalityManager =
+                plugin.getPersonalityManager();
+
+        if (personalityManager == null
+                || !personalityManager.isSupported(animal)) {
             return;
         }
 
-        plugin.getPersonalityManager().getOrCreate(animal);
-        plugin.getDataStorage().track(animal);
+        personalityManager.getOrCreate(animal);
+
+        if (plugin.getDataStorage() != null) {
+            plugin.getDataStorage().track(animal);
+        }
     }
 }
