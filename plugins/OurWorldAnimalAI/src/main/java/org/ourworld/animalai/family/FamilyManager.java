@@ -1,11 +1,14 @@
 
 package org.ourworld.animalai.family;
 
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Ageable;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -14,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
 
 public final class FamilyManager {
 
@@ -24,6 +28,7 @@ public final class FamilyManager {
     );
 
     private final JavaPlugin plugin;
+    private final File familyFile;
 
     // Родитель -> детёныши.
     private final Map<UUID, Set<UUID>> children = new HashMap<>();
@@ -33,6 +38,12 @@ public final class FamilyManager {
 
     public FamilyManager(JavaPlugin plugin) {
         this.plugin = plugin;
+        this.familyFile = new File(
+                plugin.getDataFolder(),
+                "families.yml"
+        );
+
+        load();
     }
 
     public boolean isSupported(LivingEntity animal) {
@@ -68,6 +79,7 @@ public final class FamilyManager {
                 ignored -> new HashSet<>()
         ).add(childId);
 
+        save();
         return true;
     }
 
@@ -95,18 +107,18 @@ public final class FamilyManager {
             return false;
         }
 
-        boolean firstAdded = registerParentChild(
-                firstParent,
-                child
+        boolean firstAdded = addParentChild(
+                firstParent.getUniqueId(),
+                childId
         );
 
         if (!firstAdded) {
             return false;
         }
 
-        boolean secondAdded = registerParentChild(
-                secondParent,
-                child
+        boolean secondAdded = addParentChild(
+                secondParent.getUniqueId(),
+                childId
         );
 
         if (!secondAdded) {
@@ -116,6 +128,31 @@ public final class FamilyManager {
             );
             return false;
         }
+
+        save();
+        return true;
+    }
+
+    private boolean addParentChild(
+            UUID parentId,
+            UUID childId
+    ) {
+        Set<UUID> childParents = parents.computeIfAbsent(
+                childId,
+                ignored -> new HashSet<>()
+        );
+
+        if (childParents.contains(parentId)
+                || childParents.size() >= 2) {
+            return false;
+        }
+
+        childParents.add(parentId);
+
+        children.computeIfAbsent(
+                parentId,
+                ignored -> new HashSet<>()
+        ).add(childId);
 
         return true;
     }
@@ -299,12 +336,15 @@ public final class FamilyManager {
             return;
         }
 
+        boolean changed = false;
+
         Set<UUID> animalParents = parents.remove(animalId);
 
         if (animalParents != null) {
             for (UUID parentId : animalParents) {
                 removeChildReference(parentId, animalId);
             }
+            changed = true;
         }
 
         Set<UUID> animalChildren = children.remove(animalId);
@@ -313,6 +353,11 @@ public final class FamilyManager {
             for (UUID childId : animalChildren) {
                 removeParentReference(childId, animalId);
             }
+            changed = true;
+        }
+
+        if (changed) {
+            save();
         }
     }
 
@@ -347,6 +392,121 @@ public final class FamilyManager {
 
         if (childParents.isEmpty()) {
             parents.remove(childId);
+        }
+    }
+
+    /**
+     * Загружает родственные связи из families.yml.
+     */
+    private void load() {
+        parents.clear();
+        children.clear();
+
+        if (!familyFile.exists()) {
+            return;
+        }
+
+        YamlConfiguration config =
+                YamlConfiguration.loadConfiguration(familyFile);
+
+        if (!config.isConfigurationSection("families")) {
+            return;
+        }
+
+        for (String childText :
+                config.getConfigurationSection("families").getKeys(false)) {
+
+            UUID childId;
+
+            try {
+                childId = UUID.fromString(childText);
+            } catch (IllegalArgumentException exception) {
+                plugin.getLogger().warning(
+                        "Некорректный UUID детёныша в families.yml: "
+                                + childText
+                );
+                continue;
+            }
+
+            List<String> parentList = config.getStringList(
+                    "families." + childText
+            );
+
+            Set<UUID> loadedParents = new HashSet<>();
+
+            for (String parentText : parentList) {
+                try {
+                    UUID parentId = UUID.fromString(parentText);
+
+                    if (!parentId.equals(childId)
+                            && loadedParents.size() < 2) {
+                        loadedParents.add(parentId);
+                    }
+                } catch (IllegalArgumentException exception) {
+                    plugin.getLogger().warning(
+                            "Некорректный UUID родителя в families.yml: "
+                                    + parentText
+                    );
+                }
+            }
+
+            if (loadedParents.isEmpty()) {
+                continue;
+            }
+
+            parents.put(childId, loadedParents);
+
+            for (UUID parentId : loadedParents) {
+                children.computeIfAbsent(
+                        parentId,
+                        ignored -> new HashSet<>()
+                ).add(childId);
+            }
+        }
+
+        plugin.getLogger().info(
+                "Загружены семейные связи: "
+                        + getTrackedAnimalCount()
+        );
+    }
+
+    /**
+     * Сохраняет родословную в families.yml.
+     */
+    public void save() {
+        YamlConfiguration config = new YamlConfiguration();
+
+        for (Map.Entry<UUID, Set<UUID>> entry :
+                parents.entrySet()) {
+
+            List<String> parentIds = entry.getValue()
+                    .stream()
+                    .map(UUID::toString)
+                    .sorted()
+                    .toList();
+
+            config.set(
+                    "families." + entry.getKey(),
+                    parentIds
+            );
+        }
+
+        try {
+            if (!plugin.getDataFolder().exists()
+                    && !plugin.getDataFolder().mkdirs()) {
+                throw new IOException(
+                        "Не удалось создать папку плагина."
+                );
+            }
+
+            config.save(familyFile);
+
+        } catch (IOException exception) {
+            plugin.getLogger().log(
+                    Level.SEVERE,
+                    "Не удалось сохранить семейные связи.",
+                    exception
+            );
         }
     }
 
