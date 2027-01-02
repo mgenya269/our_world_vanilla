@@ -1,4 +1,3 @@
-
 package org.ourworld.animalai.behavior;
 
 import org.bukkit.Location;
@@ -90,9 +89,8 @@ public final class ColonyBehavior extends AnimalBehavior {
     }
 
     /**
-     * Запоминает координаты известного улья.
-     * Не объявляет улей безопасным местом:
-     * возле него могут находиться угрозы.
+     * Запоминает именно координаты улья,
+     * а не текущее положение пчелы.
      */
     private void rememberHiveLocation(Bee bee) {
         Location hiveLocation = bee.getHive();
@@ -102,16 +100,17 @@ public final class ColonyBehavior extends AnimalBehavior {
             return;
         }
 
-        remember(
+        memoryManager.remember(
                 bee,
                 AnimalMemory.MemoryType.ANIMAL_INTERACTION,
+                hiveLocation,
                 "Пчеле известны координаты её улья."
         );
     }
 
     /**
      * Возвращает число пчёл поблизости,
-     * включая саму проверяемую пчелу.
+     * включая проверяемую пчелу.
      */
     public int getNearbyColonySize(LivingEntity animal) {
         if (!canProcess(animal) || !supports(animal)) {
