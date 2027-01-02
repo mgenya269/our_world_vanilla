@@ -39,6 +39,24 @@ public final class AnimalAITabCompleter implements TabCompleter {
             "sociability"
     );
 
+    private static final List<String> VALUES = List.of(
+            "0",
+            "25",
+            "50",
+            "75",
+            "100"
+    );
+
+    private static final List<String> RESET_RADII = List.of(
+            "5",
+            "10",
+            "15",
+            "20",
+            "30",
+            "50",
+            "100"
+    );
+
     @Override
     public List<String> onTabComplete(
             CommandSender sender,
@@ -46,58 +64,29 @@ public final class AnimalAITabCompleter implements TabCompleter {
             String alias,
             String[] args
     ) {
-        if (args.length == 1) {
-            List<String> commands = new ArrayList<>(PUBLIC_COMMANDS);
+        if (args.length == 0) {
+            return List.of();
+        }
 
-            if (sender.hasPermission(ADMIN_PERMISSION)) {
+        boolean admin = sender.hasPermission(ADMIN_PERMISSION);
+
+        if (args.length == 1) {
+            List<String> commands =
+                    new ArrayList<>(PUBLIC_COMMANDS);
+
+            if (admin) {
                 commands.addAll(ADMIN_COMMANDS);
             }
 
             return filter(commands, args[0]);
         }
 
-        if (args.length == 2
-                && args[0].equalsIgnoreCase("personality")) {
-
-            List<String> options = new ArrayList<>();
-            options.add("set");
-
-            if (sender.hasPermission(ADMIN_PERMISSION)) {
-                options.add("random");
-            }
-
-            return filter(options, args[1]);
+        if (args[0].equalsIgnoreCase("personality")) {
+            return completePersonality(args, admin);
         }
 
-        if (args.length == 3
-                && args[0].equalsIgnoreCase("personality")
-                && args[1].equalsIgnoreCase("set")) {
-
-            if (!sender.hasPermission(ADMIN_PERMISSION)) {
-                return List.of();
-            }
-
-            return filter(TRAITS, args[2]);
-        }
-
-        if (args.length == 4
-                && args[0].equalsIgnoreCase("personality")
-                && args[1].equalsIgnoreCase("set")) {
-
-            if (!sender.hasPermission(ADMIN_PERMISSION)) {
-                return List.of();
-            }
-
-            return filter(
-                    List.of("0", "25", "50", "75", "100"),
-                    args[3]
-            );
-        }
-
-        if (args.length == 2
-                && args[0].equalsIgnoreCase("pause")) {
-
-            if (!sender.hasPermission(ADMIN_PERMISSION)) {
+        if (args[0].equalsIgnoreCase("pause")) {
+            if (!admin || args.length != 2) {
                 return List.of();
             }
 
@@ -107,17 +96,44 @@ public final class AnimalAITabCompleter implements TabCompleter {
             );
         }
 
-        if (args.length == 2
-                && args[0].equalsIgnoreCase("reset")) {
-
-            if (!sender.hasPermission(ADMIN_PERMISSION)) {
+        if (args[0].equalsIgnoreCase("reset")) {
+            if (!admin || args.length != 2) {
                 return List.of();
             }
 
-            return filter(
-                    List.of("5", "10", "15", "20", "30", "50", "100"),
-                    args[1]
-            );
+            return filter(RESET_RADII, args[1]);
+        }
+
+        return List.of();
+    }
+
+    private List<String> completePersonality(
+            String[] args,
+            boolean admin
+    ) {
+        if (args.length == 2) {
+            List<String> options = new ArrayList<>();
+
+            if (admin) {
+                options.add("set");
+                options.add("random");
+            }
+
+            return filter(options, args[1]);
+        }
+
+        if (!admin) {
+            return List.of();
+        }
+
+        if (args.length == 3
+                && args[1].equalsIgnoreCase("set")) {
+            return filter(TRAITS, args[2]);
+        }
+
+        if (args.length == 4
+                && args[1].equalsIgnoreCase("set")) {
+            return filter(VALUES, args[3]);
         }
 
         return List.of();
