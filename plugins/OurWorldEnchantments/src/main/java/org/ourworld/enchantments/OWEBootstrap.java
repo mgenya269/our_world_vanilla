@@ -23,51 +23,49 @@ public final class OWEBootstrap implements PluginBootstrap {
     @Override
     public void bootstrap(BootstrapContext context) {
 
+        var allTools = RegistrySet.keySet(
+                RegistryKey.ITEM,
+                List.of(
+                        ItemTypeKeys.WOODEN_PICKAXE,
+                        ItemTypeKeys.STONE_PICKAXE,
+                        ItemTypeKeys.IRON_PICKAXE,
+                        ItemTypeKeys.GOLDEN_PICKAXE,
+                        ItemTypeKeys.DIAMOND_PICKAXE,
+                        ItemTypeKeys.NETHERITE_PICKAXE,
+
+                        ItemTypeKeys.WOODEN_AXE,
+                        ItemTypeKeys.STONE_AXE,
+                        ItemTypeKeys.IRON_AXE,
+                        ItemTypeKeys.GOLDEN_AXE,
+                        ItemTypeKeys.DIAMOND_AXE,
+                        ItemTypeKeys.NETHERITE_AXE,
+
+                        ItemTypeKeys.WOODEN_SHOVEL,
+                        ItemTypeKeys.STONE_SHOVEL,
+                        ItemTypeKeys.IRON_SHOVEL,
+                        ItemTypeKeys.GOLDEN_SHOVEL,
+                        ItemTypeKeys.DIAMOND_SHOVEL,
+                        ItemTypeKeys.NETHERITE_SHOVEL,
+
+                        ItemTypeKeys.WOODEN_HOE,
+                        ItemTypeKeys.STONE_HOE,
+                        ItemTypeKeys.IRON_HOE,
+                        ItemTypeKeys.GOLDEN_HOE,
+                        ItemTypeKeys.DIAMOND_HOE,
+                        ItemTypeKeys.NETHERITE_HOE
+                )
+        );
+
         context.getLifecycleManager().registerEventHandler(
-                RegistryEvents.compose(RegistryKey.ENCHANTMENT),
+                RegistryEvents.ENCHANTMENT.compose(),
                 event -> {
-
-                    var allTools = RegistrySet.keySet(
-                            RegistryKey.ITEM,
-                            List.of(
-                                    ItemTypeKeys.WOODEN_PICKAXE,
-                                    ItemTypeKeys.STONE_PICKAXE,
-                                    ItemTypeKeys.IRON_PICKAXE,
-                                    ItemTypeKeys.GOLDEN_PICKAXE,
-                                    ItemTypeKeys.DIAMOND_PICKAXE,
-                                    ItemTypeKeys.NETHERITE_PICKAXE,
-
-                                    ItemTypeKeys.WOODEN_AXE,
-                                    ItemTypeKeys.STONE_AXE,
-                                    ItemTypeKeys.IRON_AXE,
-                                    ItemTypeKeys.GOLDEN_AXE,
-                                    ItemTypeKeys.DIAMOND_AXE,
-                                    ItemTypeKeys.NETHERITE_AXE,
-
-                                    ItemTypeKeys.WOODEN_SHOVEL,
-                                    ItemTypeKeys.STONE_SHOVEL,
-                                    ItemTypeKeys.IRON_SHOVEL,
-                                    ItemTypeKeys.GOLDEN_SHOVEL,
-                                    ItemTypeKeys.DIAMOND_SHOVEL,
-                                    ItemTypeKeys.NETHERITE_SHOVEL,
-
-                                    ItemTypeKeys.WOODEN_HOE,
-                                    ItemTypeKeys.STONE_HOE,
-                                    ItemTypeKeys.IRON_HOE,
-                                    ItemTypeKeys.GOLDEN_HOE,
-                                    ItemTypeKeys.DIAMOND_HOE,
-                                    ItemTypeKeys.NETHERITE_HOE
-                            )
-                    );
 
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:bur")),
                             builder -> builder
                                     .description(goldName("Бур"))
                                     .supportedItems(
-                                            event.getOrCreateTag(
-                                                    ItemTypeTagKeys.PICKAXES
-                                            )
+                                            event.getOrCreateTag(ItemTypeTagKeys.PICKAXES)
                                     )
                                     .weight(1)
                                     .maxLevel(1)
@@ -86,9 +84,7 @@ public final class OWEBootstrap implements PluginBootstrap {
                             builder -> builder
                                     .description(goldName("Экскаватор"))
                                     .supportedItems(
-                                            event.getOrCreateTag(
-                                                    ItemTypeTagKeys.SHOVELS
-                                            )
+                                            event.getOrCreateTag(ItemTypeTagKeys.SHOVELS)
                                     )
                                     .weight(1)
                                     .maxLevel(1)
