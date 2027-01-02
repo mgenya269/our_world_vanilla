@@ -63,17 +63,13 @@ public final class OWEBootstrap implements PluginBootstrap {
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:bur")),
                             builder -> builder
-                                    .description(
-                                            Component.text("Бур")
-                                                    .color(NamedTextColor.GOLD)
-                                                    .decorate(TextDecoration.BOLD)
-                                    )
+                                    .description(goldName("Бур"))
                                     .supportedItems(
                                             event.getOrCreateTag(
                                                     ItemTypeTagKeys.PICKAXES
                                             )
                                     )
-                                    .weight(10)
+                                    .weight(1)
                                     .maxLevel(1)
                                     .minimumCost(
                                             EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
@@ -88,17 +84,13 @@ public final class OWEBootstrap implements PluginBootstrap {
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:excavator")),
                             builder -> builder
-                                    .description(
-                                            Component.text("Экскаватор")
-                                                    .color(NamedTextColor.GOLD)
-                                                    .decorate(TextDecoration.BOLD)
-                                    )
+                                    .description(goldName("Экскаватор"))
                                     .supportedItems(
                                             event.getOrCreateTag(
                                                     ItemTypeTagKeys.SHOVELS
                                             )
                                     )
-                                    .weight(10)
+                                    .weight(1)
                                     .maxLevel(1)
                                     .minimumCost(
                                             EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
@@ -113,13 +105,9 @@ public final class OWEBootstrap implements PluginBootstrap {
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:autosmelt")),
                             builder -> builder
-                                    .description(
-                                            Component.text("Автоплавка")
-                                                    .color(NamedTextColor.GOLD)
-                                                    .decorate(TextDecoration.BOLD)
-                                    )
+                                    .description(goldName("Автоплавка"))
                                     .supportedItems(allTools)
-                                    .weight(10)
+                                    .weight(1)
                                     .maxLevel(1)
                                     .minimumCost(
                                             EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
@@ -134,13 +122,9 @@ public final class OWEBootstrap implements PluginBootstrap {
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:magnet")),
                             builder -> builder
-                                    .description(
-                                            Component.text("Магнит")
-                                                    .color(NamedTextColor.GOLD)
-                                                    .decorate(TextDecoration.BOLD)
-                                    )
+                                    .description(goldName("Магнит"))
                                     .supportedItems(allTools)
-                                    .weight(10)
+                                    .weight(1)
                                     .maxLevel(1)
                                     .minimumCost(
                                             EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
@@ -153,5 +137,11 @@ public final class OWEBootstrap implements PluginBootstrap {
                     );
                 }
         );
+    }
+
+    private static Component goldName(String name) {
+        return Component.text(name)
+                .color(NamedTextColor.GOLD)
+                .decorate(TextDecoration.BOLD);
     }
 }
