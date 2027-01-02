@@ -1,16 +1,20 @@
 
 package org.ourworld.animalai.family;
 
+import org.bukkit.Location;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Ageable;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Turtle;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -27,6 +31,8 @@ public final class FamilyManager {
             EntityType.TURTLE
     );
 
+    private static final double TURTLE_HATCH_SEARCH_RADIUS = 3.0;
+
     private final JavaPlugin plugin;
     private final File familyFile;
 
@@ -36,8 +42,17 @@ public final class FamilyManager {
     // Детёныш -> родители.
     private final Map<UUID, Set<UUID>> parents = new HashMap<>();
 
+    // Самка черепахи -> отец будущего потомства.
+    private final Map<UUID, UUID> pendingTurtleFertilizations =
+            new HashMap<>();
+
+    // Место кладки черепашьих яиц -> родители и количество яиц.
+    private final Map<String, TurtleEggRecord> pendingTurtleEggs =
+            new HashMap<>();
+
     public FamilyManager(JavaPlugin plugin) {
         this.plugin = plugin;
+
         this.familyFile = new File(
                 plugin.getDataFolder(),
                 "families.yml"
@@ -51,6 +66,9 @@ public final class FamilyManager {
                 && SUPPORTED_ANIMALS.contains(animal.getType());
     }
 
+    /**
+     * Регистрирует одного родителя и детёныша.
+     */
     public boolean registerParentChild(
             LivingEntity parent,
             LivingEntity child
@@ -59,30 +77,21 @@ public final class FamilyManager {
             return false;
         }
 
-        UUID parentId = parent.getUniqueId();
-        UUID childId = child.getUniqueId();
-
-        Set<UUID> childParents = parents.computeIfAbsent(
-                childId,
-                ignored -> new HashSet<>()
+        boolean changed = addParentChild(
+                parent.getUniqueId(),
+                child.getUniqueId()
         );
 
-        if (childParents.contains(parentId)
-                || childParents.size() >= 2) {
-            return false;
+        if (changed) {
+            save();
         }
 
-        childParents.add(parentId);
-
-        children.computeIfAbsent(
-                parentId,
-                ignored -> new HashSet<>()
-        ).add(childId);
-
-        save();
-        return true;
+        return changed;
     }
 
+    /**
+     * Регистрирует обоих родителей обычного детёныша.
+     */
     public boolean registerFamily(
             LivingEntity firstParent,
             LivingEntity secondParent,
@@ -93,22 +102,46 @@ public final class FamilyManager {
             return false;
         }
 
-        if (firstParent.getUniqueId().equals(
-                secondParent.getUniqueId()
-        )) {
+        UUID firstId = firstParent.getUniqueId();
+        UUID secondId = secondParent.getUniqueId();
+        UUID childId = child.getUniqueId();
+
+        if (firstId.equals(secondId)) {
             return false;
         }
 
-        UUID childId = child.getUniqueId();
+        return registerFamilyIds(firstId, secondId, childId);
+    }
+
+    /**
+     * Регистрирует родственные связи по UUID.
+     * Используется также для черепашьих детёнышей,
+     * родители которых могут находиться в другом чанке
+     * или уже умереть.
+     */
+    private boolean registerFamilyIds(
+            UUID firstParentId,
+            UUID secondParentId,
+            UUID childId
+    ) {
+        if (firstParentId == null
+                || secondParentId == null
+                || childId == null
+                || firstParentId.equals(secondParentId)
+                || firstParentId.equals(childId)
+                || secondParentId.equals(childId)) {
+            return false;
+        }
 
         Set<UUID> existingParents = parents.get(childId);
 
-        if (existingParents != null && !existingParents.isEmpty()) {
+        if (existingParents != null
+                && !existingParents.isEmpty()) {
             return false;
         }
 
         boolean firstAdded = addParentChild(
-                firstParent.getUniqueId(),
+                firstParentId,
                 childId
         );
 
@@ -117,15 +150,12 @@ public final class FamilyManager {
         }
 
         boolean secondAdded = addParentChild(
-                secondParent.getUniqueId(),
+                secondParentId,
                 childId
         );
 
         if (!secondAdded) {
-            removeParentChild(
-                    firstParent.getUniqueId(),
-                    childId
-            );
+            removeParentChild(firstParentId, childId);
             return false;
         }
 
@@ -137,6 +167,12 @@ public final class FamilyManager {
             UUID parentId,
             UUID childId
     ) {
+        if (parentId == null
+                || childId == null
+                || parentId.equals(childId)) {
+            return false;
+        }
+
         Set<UUID> childParents = parents.computeIfAbsent(
                 childId,
                 ignored -> new HashSet<>()
@@ -187,6 +223,168 @@ public final class FamilyManager {
                 && !childAgeable.isAdult();
     }
 
+    /**
+     * Запоминает родителей черепахи после успешного оплодотворения.
+     * Сам детёныш в этот момент ещё не существует.
+     */
+    public boolean recordTurtleFertilization(
+            LivingEntity mother,
+            LivingEntity father
+    ) {
+        if (!(mother instanceof Turtle)
+                || !(father instanceof Turtle)
+                || mother.getUniqueId().equals(father.getUniqueId())
+                || !mother.getWorld().equals(father.getWorld())) {
+            return false;
+        }
+
+        if (!(mother instanceof Ageable motherAgeable)
+                || !(father instanceof Ageable fatherAgeable)
+                || !motherAgeable.isAdult()
+                || !fatherAgeable.isAdult()) {
+            return false;
+        }
+
+        pendingTurtleFertilizations.put(
+                mother.getUniqueId(),
+                father.getUniqueId()
+        );
+
+        save();
+        return true;
+    }
+
+    /**
+     * Связывает будущую кладку с родителями.
+     * Вызывается, когда черепаха фактически откладывает яйца.
+     */
+    public boolean recordTurtleEggs(
+            Turtle mother,
+            Location eggLocation,
+            int eggCount
+    ) {
+        if (mother == null
+                || eggLocation == null
+                || eggLocation.getWorld() == null
+                || eggCount <= 0
+                || !mother.getWorld().equals(eggLocation.getWorld())) {
+            return false;
+        }
+
+        UUID motherId = mother.getUniqueId();
+
+        UUID fatherId = pendingTurtleFertilizations.remove(motherId);
+
+        if (fatherId == null
+                || fatherId.equals(motherId)) {
+            save();
+            return false;
+        }
+
+        String key = createEggKey(
+                eggLocation.getWorld().getUID(),
+                eggLocation.getBlockX(),
+                eggLocation.getBlockY(),
+                eggLocation.getBlockZ()
+        );
+
+        TurtleEggRecord record = new TurtleEggRecord(
+                eggLocation.getWorld().getUID(),
+                eggLocation.getBlockX(),
+                eggLocation.getBlockY(),
+                eggLocation.getBlockZ(),
+                motherId,
+                fatherId,
+                eggCount
+        );
+
+        pendingTurtleEggs.put(key, record);
+
+        save();
+        return true;
+    }
+
+    /**
+     * Ищет кладку рядом с появившимся черепашьим детёнышем,
+     * регистрирует его родителей и уменьшает число оставшихся яиц.
+     */
+    public boolean registerTurtleHatch(LivingEntity child) {
+        if (child == null
+                || child.getType() != EntityType.TURTLE
+                || !(child instanceof Ageable ageable)
+                || ageable.isAdult()
+                || child.getWorld() == null) {
+            return false;
+        }
+
+        Location childLocation = child.getLocation();
+        UUID worldId = child.getWorld().getUID();
+
+        String nearestKey = null;
+        TurtleEggRecord nearestRecord = null;
+        double nearestDistance = TURTLE_HATCH_SEARCH_RADIUS
+                * TURTLE_HATCH_SEARCH_RADIUS;
+
+        for (Map.Entry<String, TurtleEggRecord> entry :
+                pendingTurtleEggs.entrySet()) {
+
+            TurtleEggRecord record = entry.getValue();
+
+            if (!record.worldId.equals(worldId)
+                    || record.remainingEggs <= 0) {
+                continue;
+            }
+
+            double centerX = record.x + 0.5;
+            double centerY = record.y + 0.5;
+            double centerZ = record.z + 0.5;
+
+            double dx = childLocation.getX() - centerX;
+            double dy = childLocation.getY() - centerY;
+            double dz = childLocation.getZ() - centerZ;
+
+            double distance = dx * dx + dy * dy + dz * dz;
+
+            if (distance <= nearestDistance) {
+                nearestDistance = distance;
+                nearestKey = entry.getKey();
+                nearestRecord = record;
+            }
+        }
+
+        if (nearestKey == null || nearestRecord == null) {
+            return false;
+        }
+
+        boolean registered = registerFamilyIds(
+                nearestRecord.motherId,
+                nearestRecord.fatherId,
+                child.getUniqueId()
+        );
+
+        if (!registered) {
+            return false;
+        }
+
+        nearestRecord.remainingEggs--;
+
+        if (nearestRecord.remainingEggs <= 0) {
+            pendingTurtleEggs.remove(nearestKey);
+        }
+
+        save();
+        return true;
+    }
+
+    private String createEggKey(
+            UUID worldId,
+            int x,
+            int y,
+            int z
+    ) {
+        return worldId + "_" + x + "_" + y + "_" + z;
+    }
+
     private void removeParentChild(
             UUID parentId,
             UUID childId
@@ -229,9 +427,10 @@ public final class FamilyManager {
             return Collections.emptyList();
         }
 
-        return Collections.unmodifiableList(
-                new ArrayList<>(result)
-        );
+        List<UUID> sorted = new ArrayList<>(result);
+        sorted.sort(Comparator.comparing(UUID::toString));
+
+        return Collections.unmodifiableList(sorted);
     }
 
     public List<UUID> getChildren(LivingEntity parent) {
@@ -251,9 +450,10 @@ public final class FamilyManager {
             return Collections.emptyList();
         }
 
-        return Collections.unmodifiableList(
-                new ArrayList<>(result)
-        );
+        List<UUID> sorted = new ArrayList<>(result);
+        sorted.sort(Comparator.comparing(UUID::toString));
+
+        return Collections.unmodifiableList(sorted);
     }
 
     public boolean hasParents(LivingEntity animal) {
@@ -274,8 +474,19 @@ public final class FamilyManager {
             return false;
         }
 
-        UUID firstId = first.getUniqueId();
-        UUID secondId = second.getUniqueId();
+        return areRelated(
+                first.getUniqueId(),
+                second.getUniqueId()
+        );
+    }
+
+    public boolean areRelated(
+            UUID firstId,
+            UUID secondId
+    ) {
+        if (firstId == null || secondId == null) {
+            return false;
+        }
 
         if (firstId.equals(secondId)) {
             return true;
@@ -331,76 +542,23 @@ public final class FamilyManager {
         return family.size() + 1;
     }
 
+    /**
+     * Смерть животного не удаляет его из родословной.
+     * Родители и дети остаются известными семье.
+     */
     public void removeAnimal(UUID animalId) {
-        if (animalId == null) {
-            return;
-        }
-
-        boolean changed = false;
-
-        Set<UUID> animalParents = parents.remove(animalId);
-
-        if (animalParents != null) {
-            for (UUID parentId : animalParents) {
-                removeChildReference(parentId, animalId);
-            }
-            changed = true;
-        }
-
-        Set<UUID> animalChildren = children.remove(animalId);
-
-        if (animalChildren != null) {
-            for (UUID childId : animalChildren) {
-                removeParentReference(childId, animalId);
-            }
-            changed = true;
-        }
-
-        if (changed) {
-            save();
-        }
-    }
-
-    private void removeChildReference(
-            UUID parentId,
-            UUID childId
-    ) {
-        Set<UUID> parentChildren = children.get(parentId);
-
-        if (parentChildren == null) {
-            return;
-        }
-
-        parentChildren.remove(childId);
-
-        if (parentChildren.isEmpty()) {
-            children.remove(parentId);
-        }
-    }
-
-    private void removeParentReference(
-            UUID childId,
-            UUID parentId
-    ) {
-        Set<UUID> childParents = parents.get(childId);
-
-        if (childParents == null) {
-            return;
-        }
-
-        childParents.remove(parentId);
-
-        if (childParents.isEmpty()) {
-            parents.remove(childId);
-        }
+        // Родственные связи намеренно сохраняются.
+        // Удаление сущности из мира не должно стирать родословную.
     }
 
     /**
-     * Загружает родственные связи из families.yml.
+     * Загружает родословные и незавершённые черепашьи кладки.
      */
     private void load() {
         parents.clear();
         children.clear();
+        pendingTurtleFertilizations.clear();
+        pendingTurtleEggs.clear();
 
         if (!familyFile.exists()) {
             return;
@@ -409,44 +567,43 @@ public final class FamilyManager {
         YamlConfiguration config =
                 YamlConfiguration.loadConfiguration(familyFile);
 
-        if (!config.isConfigurationSection("families")) {
+        loadFamilies(config);
+        loadPendingFertilizations(config);
+        loadPendingTurtleEggs(config);
+
+        plugin.getLogger().info(
+                "Загружены семейные связи: "
+                        + getTrackedAnimalCount()
+        );
+    }
+
+    private void loadFamilies(YamlConfiguration config) {
+        ConfigurationSection section =
+                config.getConfigurationSection("families");
+
+        if (section == null) {
             return;
         }
 
-        for (String childText :
-                config.getConfigurationSection("families").getKeys(false)) {
+        for (String childText : section.getKeys(false)) {
+            UUID childId = parseUuid(childText);
 
-            UUID childId;
-
-            try {
-                childId = UUID.fromString(childText);
-            } catch (IllegalArgumentException exception) {
-                plugin.getLogger().warning(
-                        "Некорректный UUID детёныша в families.yml: "
-                                + childText
-                );
+            if (childId == null) {
                 continue;
             }
 
-            List<String> parentList = config.getStringList(
-                    "families." + childText
-            );
+            List<String> parentList =
+                    config.getStringList("families." + childText);
 
             Set<UUID> loadedParents = new HashSet<>();
 
             for (String parentText : parentList) {
-                try {
-                    UUID parentId = UUID.fromString(parentText);
+                UUID parentId = parseUuid(parentText);
 
-                    if (!parentId.equals(childId)
-                            && loadedParents.size() < 2) {
-                        loadedParents.add(parentId);
-                    }
-                } catch (IllegalArgumentException exception) {
-                    plugin.getLogger().warning(
-                            "Некорректный UUID родителя в families.yml: "
-                                    + parentText
-                    );
+                if (parentId != null
+                        && !parentId.equals(childId)
+                        && loadedParents.size() < 2) {
+                    loadedParents.add(parentId);
                 }
             }
 
@@ -463,15 +620,107 @@ public final class FamilyManager {
                 ).add(childId);
             }
         }
+    }
 
-        plugin.getLogger().info(
-                "Загружены семейные связи: "
-                        + getTrackedAnimalCount()
-        );
+    private void loadPendingFertilizations(
+            YamlConfiguration config
+    ) {
+        ConfigurationSection section =
+                config.getConfigurationSection("turtle-fertilizations");
+
+        if (section == null) {
+            return;
+        }
+
+        for (String motherText : section.getKeys(false)) {
+            UUID motherId = parseUuid(motherText);
+            UUID fatherId = parseUuid(
+                    config.getString(
+                            "turtle-fertilizations." + motherText
+                    )
+            );
+
+            if (motherId != null
+                    && fatherId != null
+                    && !motherId.equals(fatherId)) {
+                pendingTurtleFertilizations.put(
+                        motherId,
+                        fatherId
+                );
+            }
+        }
+    }
+
+    private void loadPendingTurtleEggs(
+            YamlConfiguration config
+    ) {
+        ConfigurationSection section =
+                config.getConfigurationSection("turtle-eggs");
+
+        if (section == null) {
+            return;
+        }
+
+        for (String key : section.getKeys(false)) {
+            String path = "turtle-eggs." + key;
+
+            UUID worldId = parseUuid(
+                    config.getString(path + ".world")
+            );
+
+            UUID motherId = parseUuid(
+                    config.getString(path + ".mother")
+            );
+
+            UUID fatherId = parseUuid(
+                    config.getString(path + ".father")
+            );
+
+            int x = config.getInt(path + ".x");
+            int y = config.getInt(path + ".y");
+            int z = config.getInt(path + ".z");
+            int remaining = config.getInt(path + ".remaining");
+
+            if (worldId == null
+                    || motherId == null
+                    || fatherId == null
+                    || motherId.equals(fatherId)
+                    || remaining <= 0) {
+                continue;
+            }
+
+            pendingTurtleEggs.put(
+                    key,
+                    new TurtleEggRecord(
+                            worldId,
+                            x,
+                            y,
+                            z,
+                            motherId,
+                            fatherId,
+                            remaining
+                    )
+            );
+        }
+    }
+
+    private UUID parseUuid(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException exception) {
+            plugin.getLogger().warning(
+                    "Некорректный UUID в families.yml: " + value
+            );
+            return null;
+        }
     }
 
     /**
-     * Сохраняет родословную в families.yml.
+     * Сохраняет родословную и ожидающие вылупления.
      */
     public void save() {
         YamlConfiguration config = new YamlConfiguration();
@@ -489,6 +738,30 @@ public final class FamilyManager {
                     "families." + entry.getKey(),
                     parentIds
             );
+        }
+
+        for (Map.Entry<UUID, UUID> entry :
+                pendingTurtleFertilizations.entrySet()) {
+
+            config.set(
+                    "turtle-fertilizations." + entry.getKey(),
+                    entry.getValue().toString()
+            );
+        }
+
+        for (Map.Entry<String, TurtleEggRecord> entry :
+                pendingTurtleEggs.entrySet()) {
+
+            String path = "turtle-eggs." + entry.getKey();
+            TurtleEggRecord record = entry.getValue();
+
+            config.set(path + ".world", record.worldId.toString());
+            config.set(path + ".x", record.x);
+            config.set(path + ".y", record.y);
+            config.set(path + ".z", record.z);
+            config.set(path + ".mother", record.motherId.toString());
+            config.set(path + ".father", record.fatherId.toString());
+            config.set(path + ".remaining", record.remainingEggs);
         }
 
         try {
@@ -513,6 +786,8 @@ public final class FamilyManager {
     public void clear() {
         parents.clear();
         children.clear();
+        pendingTurtleFertilizations.clear();
+        pendingTurtleEggs.clear();
     }
 
     public int getTrackedAnimalCount() {
@@ -532,7 +807,45 @@ public final class FamilyManager {
         return tracked.size();
     }
 
+    public int getPendingTurtleEggCount() {
+        return pendingTurtleEggs.values()
+                .stream()
+                .mapToInt(record -> record.remainingEggs)
+                .sum();
+    }
+
     public JavaPlugin getPlugin() {
         return plugin;
+    }
+
+    private static final class TurtleEggRecord {
+
+        private final UUID worldId;
+        private final int x;
+        private final int y;
+        private final int z;
+
+        private final UUID motherId;
+        private final UUID fatherId;
+
+        private int remainingEggs;
+
+        private TurtleEggRecord(
+                UUID worldId,
+                int x,
+                int y,
+                int z,
+                UUID motherId,
+                UUID fatherId,
+                int remainingEggs
+        ) {
+            this.worldId = worldId;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.motherId = motherId;
+            this.fatherId = fatherId;
+            this.remainingEggs = remainingEggs;
+        }
     }
 }
