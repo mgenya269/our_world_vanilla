@@ -1,7 +1,7 @@
 
 package org.ourworld.animalai.family;
 
-import org.bukkit.entity.Animals;
+import org.bukkit.entity.Ageable;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -17,19 +17,19 @@ import java.util.UUID;
 
 public final class FamilyManager {
 
-    private final JavaPlugin plugin;
-
-    // Родитель -> список детёнышей
-    private final Map<UUID, Set<UUID>> children = new HashMap<>();
-
-    // Детёныш -> список родителей
-    private final Map<UUID, Set<UUID>> parents = new HashMap<>();
-
-    private final Set<EntityType> supportedAnimals = Set.of(
+    private static final Set<EntityType> SUPPORTED_ANIMALS = Set.of(
             EntityType.FOX,
             EntityType.PANDA,
             EntityType.TURTLE
     );
+
+    private final JavaPlugin plugin;
+
+    // Родитель -> детёныши.
+    private final Map<UUID, Set<UUID>> children = new HashMap<>();
+
+    // Детёныш -> родители.
+    private final Map<UUID, Set<UUID>> parents = new HashMap<>();
 
     public FamilyManager(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -37,28 +37,14 @@ public final class FamilyManager {
 
     public boolean isSupported(LivingEntity animal) {
         return animal != null
-                && supportedAnimals.contains(animal.getType());
+                && SUPPORTED_ANIMALS.contains(animal.getType());
     }
 
     public boolean registerParentChild(
             LivingEntity parent,
             LivingEntity child
     ) {
-        if (!isSupported(parent) || !isSupported(child)) {
-            return false;
-        }
-
-        if (parent.getType() != child.getType()) {
-            return false;
-        }
-
-        if (parent.getUniqueId().equals(child.getUniqueId())) {
-            return false;
-        }
-
-        if (child instanceof Animals animals && !animals.isAdult()) {
-            // Связь создаётся только для детёнышей.
-        } else {
+        if (!isValidParentChild(parent, child)) {
             return false;
         }
 
@@ -70,12 +56,8 @@ public final class FamilyManager {
                 ignored -> new HashSet<>()
         );
 
-        if (childParents.contains(parentId)) {
-            return false;
-        }
-
-        // Не допускаем более двух зарегистрированных родителей.
-        if (childParents.size() >= 2) {
+        if (childParents.contains(parentId)
+                || childParents.size() >= 2) {
             return false;
         }
 
@@ -94,14 +76,8 @@ public final class FamilyManager {
             LivingEntity secondParent,
             LivingEntity child
     ) {
-        if (!isSupported(firstParent)
-                || !isSupported(secondParent)
-                || !isSupported(child)) {
-            return false;
-        }
-
-        if (firstParent.getType() != secondParent.getType()
-                || firstParent.getType() != child.getType()) {
+        if (!isValidParentChild(firstParent, child)
+                || !isValidParentChild(secondParent, child)) {
             return false;
         }
 
@@ -111,17 +87,11 @@ public final class FamilyManager {
             return false;
         }
 
-        if (child instanceof Animals animals && !animals.isAdult()) {
-            // Продолжаем регистрацию.
-        } else {
-            return false;
-        }
-
         UUID childId = child.getUniqueId();
 
-        Set<UUID> childParents = parents.get(childId);
+        Set<UUID> existingParents = parents.get(childId);
 
-        if (childParents != null && !childParents.isEmpty()) {
+        if (existingParents != null && !existingParents.isEmpty()) {
             return false;
         }
 
@@ -130,30 +100,54 @@ public final class FamilyManager {
                 child
         );
 
+        if (!firstAdded) {
+            return false;
+        }
+
         boolean secondAdded = registerParentChild(
                 secondParent,
                 child
         );
 
-        if (!firstAdded || !secondAdded) {
-            if (firstAdded) {
-                removeParentChild(
-                        firstParent.getUniqueId(),
-                        childId
-                );
-            }
-
-            if (secondAdded) {
-                removeParentChild(
-                        secondParent.getUniqueId(),
-                        childId
-                );
-            }
-
+        if (!secondAdded) {
+            removeParentChild(
+                    firstParent.getUniqueId(),
+                    childId
+            );
             return false;
         }
 
         return true;
+    }
+
+    private boolean isValidParentChild(
+            LivingEntity parent,
+            LivingEntity child
+    ) {
+        if (!isSupported(parent)
+                || !isSupported(child)) {
+            return false;
+        }
+
+        if (parent.getType() != child.getType()) {
+            return false;
+        }
+
+        if (parent.getUniqueId().equals(child.getUniqueId())) {
+            return false;
+        }
+
+        if (!parent.getWorld().equals(child.getWorld())) {
+            return false;
+        }
+
+        if (!(parent instanceof Ageable parentAgeable)
+                || !(child instanceof Ageable childAgeable)) {
+            return false;
+        }
+
+        return parentAgeable.isAdult()
+                && !childAgeable.isAdult();
     }
 
     private void removeParentChild(
@@ -182,14 +176,16 @@ public final class FamilyManager {
     }
 
     public List<UUID> getParents(LivingEntity child) {
-        if (child == null) {
-            return Collections.emptyList();
-        }
-
-        return getParents(child.getUniqueId());
+        return child == null
+                ? Collections.emptyList()
+                : getParents(child.getUniqueId());
     }
 
     public List<UUID> getParents(UUID childId) {
+        if (childId == null) {
+            return Collections.emptyList();
+        }
+
         Set<UUID> result = parents.get(childId);
 
         if (result == null) {
@@ -202,14 +198,16 @@ public final class FamilyManager {
     }
 
     public List<UUID> getChildren(LivingEntity parent) {
-        if (parent == null) {
-            return Collections.emptyList();
-        }
-
-        return getChildren(parent.getUniqueId());
+        return parent == null
+                ? Collections.emptyList()
+                : getChildren(parent.getUniqueId());
     }
 
     public List<UUID> getChildren(UUID parentId) {
+        if (parentId == null) {
+            return Collections.emptyList();
+        }
+
         Set<UUID> result = children.get(parentId);
 
         if (result == null) {
@@ -279,7 +277,6 @@ public final class FamilyManager {
         }
 
         UUID id = animal.getUniqueId();
-
         Set<UUID> family = new HashSet<>();
 
         Set<UUID> animalParents = parents.get(id);
@@ -306,15 +303,7 @@ public final class FamilyManager {
 
         if (animalParents != null) {
             for (UUID parentId : animalParents) {
-                Set<UUID> parentChildren = children.get(parentId);
-
-                if (parentChildren != null) {
-                    parentChildren.remove(animalId);
-
-                    if (parentChildren.isEmpty()) {
-                        children.remove(parentId);
-                    }
-                }
+                removeChildReference(parentId, animalId);
             }
         }
 
@@ -322,16 +311,42 @@ public final class FamilyManager {
 
         if (animalChildren != null) {
             for (UUID childId : animalChildren) {
-                Set<UUID> childParents = parents.get(childId);
-
-                if (childParents != null) {
-                    childParents.remove(animalId);
-
-                    if (childParents.isEmpty()) {
-                        parents.remove(childId);
-                    }
-                }
+                removeParentReference(childId, animalId);
             }
+        }
+    }
+
+    private void removeChildReference(
+            UUID parentId,
+            UUID childId
+    ) {
+        Set<UUID> parentChildren = children.get(parentId);
+
+        if (parentChildren == null) {
+            return;
+        }
+
+        parentChildren.remove(childId);
+
+        if (parentChildren.isEmpty()) {
+            children.remove(parentId);
+        }
+    }
+
+    private void removeParentReference(
+            UUID childId,
+            UUID parentId
+    ) {
+        Set<UUID> childParents = parents.get(childId);
+
+        if (childParents == null) {
+            return;
+        }
+
+        childParents.remove(parentId);
+
+        if (childParents.isEmpty()) {
+            parents.remove(childId);
         }
     }
 
@@ -355,5 +370,9 @@ public final class FamilyManager {
         }
 
         return tracked.size();
+    }
+
+    public JavaPlugin getPlugin() {
+        return plugin;
     }
 }
