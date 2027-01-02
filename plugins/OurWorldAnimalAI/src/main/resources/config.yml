@@ -1,0 +1,169 @@
+
+# ==========================================
+# OurWorldAnimalAI
+# OUR WORLD Vanilla+
+# ==========================================
+
+settings:
+  # Главный переключатель плагина
+  enabled: true
+
+  # Интервал обновления поведения (в тиках)
+  update-interval: 20
+
+  # Максимальное количество животных,
+  # обрабатываемых за один цикл
+  max-animals-per-cycle: 40
+
+  # Радиус поиска других животных
+  detection-radius: 16.0
+
+  # Радиус обнаружения опасности
+  danger-radius: 12.0
+
+  # Не вмешиваться в ванильные механики
+  preserve-vanilla-ai: true
+
+  # Не изменять враждебных мобов
+  affect-hostile-mobs: false
+
+personality:
+  enabled: true
+
+  # Значения характеристик: целые числа от 0 до 100
+  traits:
+    fear:
+      min: 15
+      max: 85
+
+    curiosity:
+      min: 15
+      max: 85
+
+    courage:
+      min: 15
+      max: 85
+
+    sociability:
+      min: 15
+      max: 85
+
+  # Сохранять индивидуальность после перезапуска
+  persistent: true
+
+  # Наследование черт от родителей
+  inheritance:
+    enabled: true
+    parent-influence: 70
+    random-variation: 15
+
+memory:
+  enabled: true
+
+  # Время хранения воспоминаний в днях Minecraft
+  retention-days: 7
+
+  remember:
+    dangers: true
+    safe-locations: true
+    player-interactions: true
+    animal-interactions: true
+    preferred-resting-places: true
+
+herds:
+  enabled: true
+
+  # Стадные животные
+  animals:
+    - COW
+    - SHEEP
+    - PIG
+    - HORSE
+
+  radius: 16.0
+  min-size: 2
+  max-size: 12
+
+  leader:
+    enabled: true
+    replace-if-separated: true
+
+  behavior:
+    stay-together: true
+    search-for-grass: true
+    panic-together: true
+    regroup-after-danger: true
+
+packs:
+  enabled: true
+
+  animals:
+    - WOLF
+    - CHICKEN
+    - COD
+    - SALMON
+    - TROPICAL_FISH
+    - PUFFERFISH
+
+  radius: 14.0
+  min-size: 2
+  max-size: 8
+
+  behavior:
+    coordinate-movement: true
+    react-to-danger: true
+    search-together: true
+
+families:
+  enabled: true
+
+  animals:
+    - FOX
+    - PANDA
+    - TURTLE
+
+  behavior:
+    parents-protect-young: true
+    young-follow-parents: true
+    maintain-family-bonds: true
+
+individuals:
+  enabled: true
+
+  animals:
+    - CAT
+    - OCELOT
+    - BAT
+
+  behavior:
+    independent-movement: true
+    preferred-resting-places: true
+    personal-territory: true
+    cautious-reactions: true
+
+colonies:
+  enabled: true
+
+  animals:
+    - BEE
+
+  behavior:
+    maintain-colony: true
+    protect-hive: true
+    coordinate-movement: true
+
+performance:
+  # Не обрабатывать выгруженные чанки
+  ignore-unloaded-chunks: true
+
+  # Не сканировать все миры каждый тик
+  avoid-global-entity-scans: true
+
+  # Ограничить частоту поиска соседей
+  neighbor-search-interval: 40
+
+debug:
+  enabled: false
+  log-personality-generation: false
+  log-behavior-decisions: false
+  log-performance: false
