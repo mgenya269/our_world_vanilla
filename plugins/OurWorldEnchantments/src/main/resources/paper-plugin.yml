@@ -1,6 +1,5 @@
-
 name: OurWorldEnchantments
-version: '1.1.0'
+version: '1.0.0'
 main: org.ourworld.enchantments.OurWorldEnchantments
 bootstrapper: org.ourworld.enchantments.OWEBootstrap
 api-version: '26.1'

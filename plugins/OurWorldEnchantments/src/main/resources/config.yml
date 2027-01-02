@@ -1,0 +1,4 @@
+magnet:
+  # Maximum distance from player to a drop for Magnet to collect it.
+  # Valid range: 0.0 - 64.0 blocks.
+  radius: 5.0
