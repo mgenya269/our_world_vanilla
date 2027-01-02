@@ -22,7 +22,6 @@ public final class AnimalAITabCompleter implements TabCompleter {
             "personality",
             "memory",
             "herd",
-            "family",
             "stats"
     );
 
