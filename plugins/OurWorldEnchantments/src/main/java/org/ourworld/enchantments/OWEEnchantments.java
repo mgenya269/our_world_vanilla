@@ -1,4 +1,3 @@
-
 package org.ourworld.enchantments;
 
 import io.papermc.paper.registry.RegistryAccess;
@@ -10,20 +9,17 @@ import org.bukkit.enchantments.Enchantment;
 
 public final class OWEEnchantments {
 
-    private OWEEnchantments() {
-    }
-
     public static final TypedKey<Enchantment> BUR =
             EnchantmentKeys.create(Key.key("ourworld:bur"));
-
     public static final TypedKey<Enchantment> EXCAVATOR =
             EnchantmentKeys.create(Key.key("ourworld:excavator"));
-
     public static final TypedKey<Enchantment> AUTOSMELT =
             EnchantmentKeys.create(Key.key("ourworld:autosmelt"));
-
     public static final TypedKey<Enchantment> MAGNET =
             EnchantmentKeys.create(Key.key("ourworld:magnet"));
+
+    private OWEEnchantments() {
+    }
 
     public static Enchantment getBur() {
         return get(BUR);

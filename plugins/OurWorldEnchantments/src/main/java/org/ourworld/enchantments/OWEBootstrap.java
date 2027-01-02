@@ -1,36 +1,65 @@
-
 package org.ourworld.enchantments;
 
 import io.papermc.paper.plugin.bootstrap.BootstrapContext;
 import io.papermc.paper.plugin.bootstrap.PluginBootstrap;
 import io.papermc.paper.registry.RegistryKey;
+import io.papermc.paper.registry.TypedKey;
 import io.papermc.paper.registry.data.EnchantmentRegistryEntry;
 import io.papermc.paper.registry.event.RegistryEvents;
 import io.papermc.paper.registry.keys.EnchantmentKeys;
 import io.papermc.paper.registry.keys.ItemTypeKeys;
-import io.papermc.paper.registry.keys.tags.ItemTypeTagKeys;
 import io.papermc.paper.registry.set.RegistrySet;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.EquipmentSlotGroup;
 
 import java.util.List;
 
 public final class OWEBootstrap implements PluginBootstrap {
 
+    private static final TypedKey<Enchantment> BUR_KEY =
+            EnchantmentKeys.create(Key.key("ourworld:bur"));
+    private static final TypedKey<Enchantment> EXCAVATOR_KEY =
+            EnchantmentKeys.create(Key.key("ourworld:excavator"));
+    private static final TypedKey<Enchantment> AUTOSMELT_KEY =
+            EnchantmentKeys.create(Key.key("ourworld:autosmelt"));
+    private static final TypedKey<Enchantment> MAGNET_KEY =
+            EnchantmentKeys.create(Key.key("ourworld:magnet"));
+
     @Override
     public void bootstrap(BootstrapContext context) {
+        var pickaxes = RegistrySet.keySet(
+                RegistryKey.ITEM,
+                List.of(
+                        ItemTypeKeys.WOODEN_PICKAXE,
+                        ItemTypeKeys.STONE_PICKAXE,
+                        ItemTypeKeys.COPPER_PICKAXE,
+                        ItemTypeKeys.IRON_PICKAXE,
+                        ItemTypeKeys.GOLDEN_PICKAXE,
+                        ItemTypeKeys.DIAMOND_PICKAXE,
+                        ItemTypeKeys.NETHERITE_PICKAXE
+                )
+        );
 
-        // Все поддерживаемые инструменты:
-        // деревянные, каменные, медные, железные,
-        // золотые, алмазные и незеритовые.
+        var shovels = RegistrySet.keySet(
+                RegistryKey.ITEM,
+                List.of(
+                        ItemTypeKeys.WOODEN_SHOVEL,
+                        ItemTypeKeys.STONE_SHOVEL,
+                        ItemTypeKeys.COPPER_SHOVEL,
+                        ItemTypeKeys.IRON_SHOVEL,
+                        ItemTypeKeys.GOLDEN_SHOVEL,
+                        ItemTypeKeys.DIAMOND_SHOVEL,
+                        ItemTypeKeys.NETHERITE_SHOVEL
+                )
+        );
 
         var allTools = RegistrySet.keySet(
                 RegistryKey.ITEM,
                 List.of(
-                        // Кирки
                         ItemTypeKeys.WOODEN_PICKAXE,
                         ItemTypeKeys.STONE_PICKAXE,
                         ItemTypeKeys.COPPER_PICKAXE,
@@ -39,7 +68,6 @@ public final class OWEBootstrap implements PluginBootstrap {
                         ItemTypeKeys.DIAMOND_PICKAXE,
                         ItemTypeKeys.NETHERITE_PICKAXE,
 
-                        // Топоры
                         ItemTypeKeys.WOODEN_AXE,
                         ItemTypeKeys.STONE_AXE,
                         ItemTypeKeys.COPPER_AXE,
@@ -48,7 +76,6 @@ public final class OWEBootstrap implements PluginBootstrap {
                         ItemTypeKeys.DIAMOND_AXE,
                         ItemTypeKeys.NETHERITE_AXE,
 
-                        // Лопаты
                         ItemTypeKeys.WOODEN_SHOVEL,
                         ItemTypeKeys.STONE_SHOVEL,
                         ItemTypeKeys.COPPER_SHOVEL,
@@ -57,7 +84,6 @@ public final class OWEBootstrap implements PluginBootstrap {
                         ItemTypeKeys.DIAMOND_SHOVEL,
                         ItemTypeKeys.NETHERITE_SHOVEL,
 
-                        // Мотыги
                         ItemTypeKeys.WOODEN_HOE,
                         ItemTypeKeys.STONE_HOE,
                         ItemTypeKeys.COPPER_HOE,
@@ -68,96 +94,48 @@ public final class OWEBootstrap implements PluginBootstrap {
                 )
         );
 
+        var burConflicts = RegistrySet.keySet(
+                RegistryKey.ENCHANTMENT,
+                List.of(EXCAVATOR_KEY)
+        );
+        var excavatorConflicts = RegistrySet.keySet(
+                RegistryKey.ENCHANTMENT,
+                List.of(BUR_KEY)
+        );
+
         context.getLifecycleManager().registerEventHandler(
                 RegistryEvents.ENCHANTMENT.compose(),
                 event -> {
+                    event.registry().register(BUR_KEY, builder -> base(builder, "Бур")
+                            .supportedItems(pickaxes)
+                            .exclusiveWith(burConflicts));
 
-                    // БУР — только кирки
-                    event.registry().register(
-                            EnchantmentKeys.create(Key.key("ourworld:bur")),
-                            builder -> builder
-                                    .description(goldName("Бур"))
-                                    .supportedItems(
-                                            event.getOrCreateTag(
-                                                    ItemTypeTagKeys.PICKAXES
-                                            )
-                                    )
-                                    .weight(1)
-                                    .maxLevel(1)
-                                    .minimumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
-                                    )
-                                    .maximumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(3, 1)
-                                    )
-                                    .anvilCost(1)
-                                    .activeSlots(EquipmentSlotGroup.MAINHAND)
-                    );
+                    event.registry().register(EXCAVATOR_KEY, builder -> base(builder, "Экскаватор")
+                            .supportedItems(shovels)
+                            .exclusiveWith(excavatorConflicts));
 
-                    // ЭКСКАВАТОР — только лопаты
-                    event.registry().register(
-                            EnchantmentKeys.create(Key.key("ourworld:excavator")),
-                            builder -> builder
-                                    .description(goldName("Экскаватор"))
-                                    .supportedItems(
-                                            event.getOrCreateTag(
-                                                    ItemTypeTagKeys.SHOVELS
-                                            )
-                                    )
-                                    .weight(1)
-                                    .maxLevel(1)
-                                    .minimumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
-                                    )
-                                    .maximumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(3, 1)
-                                    )
-                                    .anvilCost(1)
-                                    .activeSlots(EquipmentSlotGroup.MAINHAND)
-                    );
+                    event.registry().register(AUTOSMELT_KEY, builder -> base(builder, "Автоплавка")
+                            .supportedItems(allTools));
 
-                    // АВТОПЛАВКА — все инструменты
-                    event.registry().register(
-                            EnchantmentKeys.create(Key.key("ourworld:autosmelt")),
-                            builder -> builder
-                                    .description(goldName("Автоплавка"))
-                                    .supportedItems(allTools)
-                                    .weight(1)
-                                    .maxLevel(1)
-                                    .minimumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
-                                    )
-                                    .maximumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(3, 1)
-                                    )
-                                    .anvilCost(1)
-                                    .activeSlots(EquipmentSlotGroup.MAINHAND)
-                    );
-
-                    // МАГНИТ — все инструменты
-                    event.registry().register(
-                            EnchantmentKeys.create(Key.key("ourworld:magnet")),
-                            builder -> builder
-                                    .description(goldName("Магнит"))
-                                    .supportedItems(allTools)
-                                    .weight(1)
-                                    .maxLevel(1)
-                                    .minimumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(1, 1)
-                                    )
-                                    .maximumCost(
-                                            EnchantmentRegistryEntry.EnchantmentCost.of(3, 1)
-                                    )
-                                    .anvilCost(1)
-                                    .activeSlots(EquipmentSlotGroup.MAINHAND)
-                    );
+                    event.registry().register(MAGNET_KEY, builder -> base(builder, "Магнит")
+                            .supportedItems(allTools));
                 }
         );
     }
 
-    private static Component goldName(String name) {
-        return Component.text(name)
-                .color(NamedTextColor.GOLD)
-                .decorate(TextDecoration.BOLD);
+    private static EnchantmentRegistryEntry.Builder base(
+            EnchantmentRegistryEntry.Builder builder,
+            String name
+    ) {
+        return builder
+                .description(Component.text(name)
+                        .color(NamedTextColor.GOLD)
+                        .decorate(TextDecoration.BOLD))
+                .weight(1)
+                .maxLevel(1)
+                .minimumCost(EnchantmentRegistryEntry.EnchantmentCost.of(1, 1))
+                .maximumCost(EnchantmentRegistryEntry.EnchantmentCost.of(3, 1))
+                .anvilCost(1)
+                .activeSlots(EquipmentSlotGroup.MAINHAND);
     }
 }

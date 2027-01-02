@@ -1,10 +1,12 @@
-
 package org.ourworld.enchantments;
 
-import org.bukkit.command.PluginCommand;
+import org.bukkit.permissions.Permission;
+import org.bukkit.permissions.PermissionDefault;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class OurWorldEnchantments extends JavaPlugin {
+
+    public static final String ADMIN_PERMISSION = "ourworld.enchantments.admin";
 
     private OWEAnvilManager anvilManager;
     private OWEMiningManager miningManager;
@@ -13,50 +15,42 @@ public final class OurWorldEnchantments extends JavaPlugin {
 
     @Override
     public void onEnable() {
-
-        PluginCommand command = getCommand("owe");
-
-        if (command == null) {
-            getLogger().severe(
-                    "Команда owe не зарегистрирована в plugin.yml!"
-            );
-
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
-
         try {
+            saveDefaultConfig();
+            registerPermission();
+
+            // Fail fast if bootstrap did not register every enchantment.
+            OWEEnchantments.getBur();
+            OWEEnchantments.getExcavator();
+            OWEEnchantments.getAutoSmelt();
+            OWEEnchantments.getMagnet();
+
             anvilManager = new OWEAnvilManager(this);
             miningManager = new OWEMiningManager(this);
             dropManager = new OWEDropManager(this);
             commandManager = new OWECommandManager(this);
 
-            getLogger().info("--------------------------------");
-            getLogger().info("OurWorldEnchantments включён!");
-            getLogger().info("Зарегистрированы менеджеры:");
-            getLogger().info("- Anvil Manager");
-            getLogger().info("- Mining Manager");
-            getLogger().info("- Drop Manager");
-            getLogger().info("- Command Manager");
-            getLogger().info("--------------------------------");
+            // Paper's BasicCommand registration uses the Paper Command API.
+            registerCommand("owe", "OUR WORLD custom enchantments", commandManager);
 
+            getLogger().info("OurWorldEnchantments enabled.");
         } catch (Exception exception) {
-
-            getLogger().severe(
-                    "Ошибка запуска OurWorldEnchantments!"
-            );
-
+            getLogger().severe("Could not enable OurWorldEnchantments.");
             exception.printStackTrace();
-
             getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    private void registerPermission() {
+        if (getServer().getPluginManager().getPermission(ADMIN_PERMISSION) == null) {
+            getServer().getPluginManager().addPermission(
+                    new Permission(ADMIN_PERMISSION, PermissionDefault.OP)
+            );
         }
     }
 
     @Override
     public void onDisable() {
-
-        getLogger().info(
-                "OurWorldEnchantments выключен."
-        );
+        getLogger().info("OurWorldEnchantments disabled.");
     }
 }
