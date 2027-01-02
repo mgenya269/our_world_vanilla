@@ -1,6 +1,7 @@
 
 package org.ourworld.animalai.listener;
 
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -8,7 +9,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
-import org.bukkit.plugin.java.JavaPlugin;
 
 import org.ourworld.animalai.OurWorldAnimalAI;
 
@@ -25,7 +25,7 @@ public final class AnimalListener implements Listener {
      * естественный спавн, размножение и другие причины.
      */
     @EventHandler(
-            priority = EventPriority.MONITOR,
+            priority = EventPriority.NORMAL,
             ignoreCancelled = true
     )
     public void onCreatureSpawn(CreatureSpawnEvent event) {
@@ -34,13 +34,12 @@ public final class AnimalListener implements Listener {
 
     /**
      * Обрабатывает загрузку сущностей вместе с чанком.
-     * Это необходимо для животных, которые появились до запуска плагина.
+     * Позволяет зарегистрировать животных,
+     * существовавших до запуска плагина.
      */
-    @EventHandler(
-            priority = EventPriority.MONITOR
-    )
+    @EventHandler(priority = EventPriority.NORMAL)
     public void onEntitiesLoad(EntitiesLoadEvent event) {
-        for (org.bukkit.entity.Entity entity : event.getEntities()) {
+        for (Entity entity : event.getEntities()) {
             if (entity instanceof LivingEntity animal) {
                 registerAnimal(animal);
             }
@@ -48,11 +47,9 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Удаляет запись животного после его смерти.
+     * Удаляет запись животного после смерти.
      */
-    @EventHandler(
-            priority = EventPriority.MONITOR
-    )
+    @EventHandler(priority = EventPriority.NORMAL)
     public void onAnimalDeath(EntityDeathEvent event) {
         LivingEntity animal = event.getEntity();
 
@@ -64,8 +61,9 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Регистрирует поддерживаемое животное
-     * и создаёт ему личность, если её ещё нет.
+     * Регистрирует только поддерживаемые виды.
+     * Создаёт индивидуальность, если она ещё отсутствует,
+     * и обновляет учётную запись животного.
      */
     private void registerAnimal(LivingEntity animal) {
         if (animal == null || !animal.isValid() || animal.isDead()) {
