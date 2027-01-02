@@ -1,16 +1,15 @@
 
 package org.ourworld.animalai.behavior;
 
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import org.ourworld.animalai.memory.AnimalMemory;
 import org.ourworld.animalai.memory.MemoryManager;
 import org.ourworld.animalai.personality.Personality;
 import org.ourworld.animalai.personality.PersonalityManager;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -41,27 +40,20 @@ public final class PackBehavior extends AnimalBehavior {
 
     @Override
     public void update(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || !plugin.getConfig().getBoolean(
+                        "packs.enabled",
+                        true
+                )) {
             return;
         }
 
-        if (!plugin.getConfig().getBoolean(
-                "packs.enabled",
-                true
-        )) {
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
             return;
         }
-
-        Personality personality = getPersonality(animal);
-
-        if (personality == null) {
-            return;
-        }
-
-        double radius = plugin.getConfig().getDouble(
-                "packs.radius",
-                14.0
-        );
 
         List<LivingEntity> nearby = findNearbyAnimals(
                 animal,
@@ -73,17 +65,49 @@ public final class PackBehavior extends AnimalBehavior {
             return;
         }
 
-        updateSocialBehavior(animal, nearby, personality);
+        Personality personality = getPersonality(animal);
+
+        double sociability = personality == null
+                ? 0.5
+                : personality.getSociability() / 100.0;
+
+        double curiosity = personality == null
+                ? 0.5
+                : personality.getCuriosity() / 100.0;
+
+        updateSocialBehavior(
+                animal,
+                nearby,
+                sociability,
+                curiosity
+        );
     }
 
+    /**
+     * Получает безопасный радиус поиска из конфигурации.
+     */
+    private double getConfiguredRadius() {
+        double radius = plugin.getConfig().getDouble(
+                "packs.radius",
+                14.0
+        );
+
+        if (!Double.isFinite(radius)) {
+            return 14.0;
+        }
+
+        return Math.max(0.0, Math.min(radius, 64.0));
+    }
+
+    /**
+     * Обрабатывает социальное взаимодействие животных.
+     */
     private void updateSocialBehavior(
             LivingEntity animal,
             List<LivingEntity> nearby,
-            Personality personality
+            double sociability,
+            double curiosity
     ) {
-        double sociability = personality.getSociability() / 100.0;
-        double curiosity = personality.getCuriosity() / 100.0;
-
         int preferredGroupSize = Math.max(
                 2,
                 Math.min(
@@ -92,46 +116,57 @@ public final class PackBehavior extends AnimalBehavior {
                 )
         );
 
-        List<LivingEntity> nearbyGroup = new ArrayList<>();
-
-        nearbyGroup.add(animal);
+        int groupSize = 1;
 
         for (LivingEntity other : nearby) {
-            if (nearbyGroup.size() >= preferredGroupSize) {
+            if (groupSize >= preferredGroupSize) {
                 break;
             }
 
-            nearbyGroup.add(other);
+            if (other.getType() != animal.getType()
+                    || !isClose(
+                            animal,
+                            other,
+                            getConfiguredRadius()
+                    )) {
+                continue;
+            }
+
+            groupSize++;
         }
 
-        // Не заставляем животных двигаться принудительно.
-        // Пока фиксируем социальное состояние через память.
-        if (nearbyGroup.size() >= 3 && sociability >= 0.65) {
+        if (groupSize >= 3 && sociability >= 0.65) {
             remember(
                     animal,
-                    org.ourworld.animalai.memory.AnimalMemory.MemoryType.ANIMAL_INTERACTION,
+                    AnimalMemory.MemoryType.ANIMAL_INTERACTION,
                     "Животное находится рядом с группой сородичей."
             );
         }
 
-        // Любопытство учитывается как склонность
-        // исследовать присутствие других животных.
-        if (curiosity >= 0.85 && nearbyGroup.size() >= 2) {
-            // Реакцию движения добавим отдельным этапом.
+        if (curiosity >= 0.85 && groupSize >= 2) {
+            // Реакция на любопытство будет добавлена
+            // отдельной системой поведения.
         }
     }
 
+    /**
+     * Возвращает количество животных того же вида
+     * в пределах настроенного радиуса, включая самого себя.
+     */
     public int getNearbyPackSize(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal) || !supports(animal)) {
             return 0;
+        }
+
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
+            return 1;
         }
 
         List<LivingEntity> nearby = findNearbyAnimals(
                 animal,
-                plugin.getConfig().getDouble(
-                        "packs.radius",
-                        14.0
-                ),
+                radius,
                 Set.of(animal.getType())
         );
 
