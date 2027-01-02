@@ -7,10 +7,12 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityBreedEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 
 import org.ourworld.animalai.OurWorldAnimalAI;
+import org.ourworld.animalai.family.FamilyManager;
 
 public final class AnimalListener implements Listener {
 
@@ -33,6 +35,40 @@ public final class AnimalListener implements Listener {
     }
 
     /**
+     * Регистрирует настоящих родителей детёныша.
+     * Используется ванильное событие размножения.
+     * Само размножение плагин не изменяет.
+     */
+    @EventHandler(
+            priority = EventPriority.MONITOR,
+            ignoreCancelled = true
+    )
+    public void onAnimalBreed(EntityBreedEvent event) {
+        FamilyManager familyManager =
+                plugin.getFamilyManager();
+
+        if (familyManager == null) {
+            return;
+        }
+
+        LivingEntity child = event.getEntity();
+        LivingEntity mother = event.getMother();
+        LivingEntity father = event.getFather();
+
+        if (!familyManager.isSupported(child)
+                || !familyManager.isSupported(mother)
+                || !familyManager.isSupported(father)) {
+            return;
+        }
+
+        familyManager.registerFamily(
+                mother,
+                father,
+                child
+        );
+    }
+
+    /**
      * Обрабатывает загрузку сущностей вместе с чанком.
      * Позволяет зарегистрировать животных,
      * существовавших до запуска плагина.
@@ -47,17 +83,29 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Удаляет запись животного после смерти.
+     * Удаляет данные умершего животного.
      */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onAnimalDeath(EntityDeathEvent event) {
         LivingEntity animal = event.getEntity();
 
-        if (!plugin.getPersonalityManager().isSupported(animal)) {
+        if (plugin.getPersonalityManager() == null
+                || !plugin.getPersonalityManager().isSupported(animal)) {
             return;
         }
 
-        plugin.getDataStorage().remove(animal.getUniqueId());
+        plugin.getDataStorage().remove(
+                animal.getUniqueId()
+        );
+
+        FamilyManager familyManager =
+                plugin.getFamilyManager();
+
+        if (familyManager != null) {
+            familyManager.removeAnimal(
+                    animal.getUniqueId()
+            );
+        }
     }
 
     /**
@@ -66,11 +114,14 @@ public final class AnimalListener implements Listener {
      * и обновляет учётную запись животного.
      */
     private void registerAnimal(LivingEntity animal) {
-        if (animal == null || !animal.isValid() || animal.isDead()) {
+        if (animal == null
+                || !animal.isValid()
+                || animal.isDead()) {
             return;
         }
 
-        if (!plugin.getPersonalityManager().isSupported(animal)) {
+        if (plugin.getPersonalityManager() == null
+                || !plugin.getPersonalityManager().isSupported(animal)) {
             return;
         }
 
