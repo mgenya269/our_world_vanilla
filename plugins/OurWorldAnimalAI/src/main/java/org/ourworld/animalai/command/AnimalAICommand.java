@@ -10,6 +10,7 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 
 import org.ourworld.animalai.OurWorldAnimalAI;
+import org.ourworld.animalai.family.FamilyManager;
 import org.ourworld.animalai.personality.Personality;
 import org.ourworld.animalai.personality.PersonalityManager;
 
@@ -192,6 +193,8 @@ public final class AnimalAICommand implements CommandExecutor {
         sender.sendMessage(ChatColor.GRAY
                 + "UUID: " + animal.getUniqueId());
 
+        showFamilyInformation(sender, animal);
+
         if (!plugin.getPersonalityManager().isEnabled()) {
             sender.sendMessage(ChatColor.YELLOW
                     + "Система личностей отключена в настройках.");
@@ -202,6 +205,40 @@ public final class AnimalAICommand implements CommandExecutor {
                 plugin.getPersonalityManager().getOrCreate(animal);
 
         sendPersonality(sender, personality);
+    }
+
+    private void showFamilyInformation(
+            CommandSender sender,
+            LivingEntity animal
+    ) {
+        FamilyManager manager = plugin.getFamilyManager();
+
+        sender.sendMessage(ChatColor.GOLD
+                + "--- Семья ---");
+
+        if (manager == null || !manager.isSupported(animal)) {
+            sender.sendMessage(ChatColor.GRAY
+                    + "Для этого вида семейная система не предусмотрена.");
+            return;
+        }
+
+        int parents = manager.getParents(animal).size();
+        int children = manager.getChildren(animal).size();
+        int familySize = manager.getFamilySize(animal);
+
+        sender.sendMessage(ChatColor.YELLOW
+                + "Известные родители: " + parents);
+
+        sender.sendMessage(ChatColor.YELLOW
+                + "Известные детёныши: " + children);
+
+        sender.sendMessage(ChatColor.YELLOW
+                + "Размер известной семьи: " + familySize);
+
+        if (parents == 0 && children == 0) {
+            sender.sendMessage(ChatColor.GRAY
+                    + "Родственные связи пока не зарегистрированы.");
+        }
     }
 
     private void showTraits(CommandSender sender) {
@@ -403,6 +440,14 @@ public final class AnimalAICommand implements CommandExecutor {
                 + "Поддерживаемых видов: "
                 + plugin.getPersonalityManager()
                 .getSupportedAnimals().size());
+
+        FamilyManager familyManager = plugin.getFamilyManager();
+
+        if (familyManager != null) {
+            sender.sendMessage(ChatColor.YELLOW
+                    + "Животных в известных семейных связях: "
+                    + familyManager.getTrackedAnimalCount());
+        }
 
         sender.sendMessage(ChatColor.YELLOW
                 + "Состояние: "
