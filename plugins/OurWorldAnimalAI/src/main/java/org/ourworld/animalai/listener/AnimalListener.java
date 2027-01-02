@@ -1,8 +1,13 @@
 
 package org.ourworld.animalai.listener;
 
+import com.destroystokyo.paper.event.entity.TurtleLayEggEvent;
+import io.papermc.paper.event.entity.EntityFertilizeEggEvent;
+
+import org.bukkit.entity.Ageable;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Turtle;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -24,25 +29,35 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Регистрирует животных при появлении.
-     * Ванильный спавн не изменяется.
+     * Регистрирует появившихся животных.
+     * Для черепашьих детёнышей дополнительно ищет
+     * сохранённую кладку и устанавливает родственные связи.
      */
     @EventHandler(
             priority = EventPriority.NORMAL,
             ignoreCancelled = true
     )
     public void onCreatureSpawn(CreatureSpawnEvent event) {
-        registerAnimal(event.getEntity());
+        LivingEntity animal = event.getEntity();
+
+        registerAnimal(animal);
+
+        if (animal.getType().name().equals("TURTLE")
+                && animal instanceof Ageable ageable
+                && !ageable.isAdult()) {
+
+            FamilyManager familyManager =
+                    plugin.getFamilyManager();
+
+            if (familyManager != null) {
+                familyManager.registerTurtleHatch(animal);
+            }
+        }
     }
 
     /**
-     * Обрабатывает ванильное размножение.
-     *
-     * Сначала пробуем передать детёнышу характеристики родителей.
-     * Если наследование недоступно или выключено, сохраняется
-     * обычная случайная генерация личности.
-     *
-     * Само событие размножения не изменяется.
+     * Обычное размножение: детёныш создаётся сразу.
+     * Передаёт ему характеристики родителей и сохраняет родословную.
      */
     @EventHandler(
             priority = EventPriority.MONITOR,
@@ -79,8 +94,59 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Сохраняет родственные связи для видов,
-     * поддерживаемых FamilyManager.
+     * Черепахи сначала проходят стадию оплодотворения.
+     * В этот момент детёныш ещё не создан.
+     */
+    @EventHandler(
+            priority = EventPriority.MONITOR,
+            ignoreCancelled = true
+    )
+    public void onTurtleFertilize(EntityFertilizeEggEvent event) {
+        if (!(event.getMother() instanceof Turtle)
+                || !(event.getFather() instanceof Turtle)) {
+            return;
+        }
+
+        FamilyManager familyManager =
+                plugin.getFamilyManager();
+
+        if (familyManager == null) {
+            return;
+        }
+
+        familyManager.recordTurtleFertilization(
+                event.getMother(),
+                event.getFather()
+        );
+    }
+
+    /**
+     * Когда черепаха откладывает яйца, связывает место кладки
+     * с UUID обоих родителей и количеством яиц.
+     */
+    @EventHandler(
+            priority = EventPriority.MONITOR,
+            ignoreCancelled = true
+    )
+    public void onTurtleLayEggs(TurtleLayEggEvent event) {
+        FamilyManager familyManager =
+                plugin.getFamilyManager();
+
+        if (familyManager == null) {
+            return;
+        }
+
+        familyManager.recordTurtleEggs(
+                event.getEntity(),
+                event.getLocation(),
+                event.getEggCount()
+        );
+    }
+
+    /**
+     * Сохраняет родственные связи для лис и панд,
+     * а также для любых поддерживаемых видов,
+     * которые используют обычное событие размножения.
      */
     private void registerFamily(
             LivingEntity mother,
@@ -117,7 +183,8 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Удаляет временную запись и семейные связи умершего животного.
+     * Удаляет запись животного из активного хранилища.
+     * Семейная история сохраняется даже после смерти.
      */
     @EventHandler(priority = EventPriority.NORMAL)
     public void onAnimalDeath(EntityDeathEvent event) {
@@ -148,8 +215,8 @@ public final class AnimalListener implements Listener {
     }
 
     /**
-     * Регистрирует только виды из списка плагина.
-     * Существующая личность не перезаписывается.
+     * Регистрирует только разрешённые виды животных.
+     * Уже сохранённая личность не перезаписывается.
      */
     private void registerAnimal(LivingEntity animal) {
         if (animal == null
