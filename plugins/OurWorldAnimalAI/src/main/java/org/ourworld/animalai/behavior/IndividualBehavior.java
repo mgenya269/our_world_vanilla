@@ -1,7 +1,6 @@
 
 package org.ourworld.animalai.behavior;
 
-import org.bukkit.Location;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -38,27 +37,20 @@ public final class IndividualBehavior extends AnimalBehavior {
 
     @Override
     public void update(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || !plugin.getConfig().getBoolean(
+                        "individuals.enabled",
+                        true
+                )) {
             return;
         }
 
-        if (!plugin.getConfig().getBoolean(
-                "individuals.enabled",
-                true
-        )) {
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
             return;
         }
-
-        Personality personality = getPersonality(animal);
-
-        if (personality == null) {
-            return;
-        }
-
-        double radius = plugin.getConfig().getDouble(
-                "individuals.radius",
-                10.0
-        );
 
         List<LivingEntity> nearby = findNearbyAnimals(
                 animal,
@@ -66,13 +58,38 @@ public final class IndividualBehavior extends AnimalBehavior {
                 INDIVIDUAL_ANIMALS
         );
 
-        updateIndividualPreferences(animal, personality, nearby);
+        Personality personality = getPersonality(animal);
+
+        if (personality == null) {
+            return;
+        }
+
+        updateIndividualPreferences(
+                animal,
+                personality,
+                nearby,
+                radius
+        );
+    }
+
+    private double getConfiguredRadius() {
+        double radius = plugin.getConfig().getDouble(
+                "individuals.radius",
+                10.0
+        );
+
+        if (!Double.isFinite(radius)) {
+            return 10.0;
+        }
+
+        return Math.max(0.0, Math.min(radius, 64.0));
     }
 
     private void updateIndividualPreferences(
             LivingEntity animal,
             Personality personality,
-            List<LivingEntity> nearby
+            List<LivingEntity> nearby,
+            double radius
     ) {
         int fear = personality.getFear();
         int curiosity = personality.getCuriosity();
@@ -93,23 +110,9 @@ public final class IndividualBehavior extends AnimalBehavior {
             );
         }
 
-        if (fear < 30) {
-            rememberCurrentLocation(animal);
-        }
-    }
-
-    private void rememberCurrentLocation(LivingEntity animal) {
-        Location location = animal.getLocation();
-
-        if (location.getWorld() == null) {
-            return;
-        }
-
-        remember(
-                animal,
-                AnimalMemory.MemoryType.RESTING_PLACE,
-                "Место, в котором животное находилось спокойно."
-        );
+        // Не записываем случайное положение животного
+        // как место отдыха. Для этого нужна отдельная
+        // проверка реального состояния отдыха.
     }
 
     public boolean isIndependent(LivingEntity animal) {
