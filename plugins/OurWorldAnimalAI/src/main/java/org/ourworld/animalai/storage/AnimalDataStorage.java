@@ -12,11 +12,33 @@ import org.bukkit.plugin.java.JavaPlugin;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 
 public final class AnimalDataStorage {
+
+    private static final Set<EntityType> SUPPORTED_ANIMALS = Set.of(
+            EntityType.COW,
+            EntityType.SHEEP,
+            EntityType.PIG,
+            EntityType.HORSE,
+            EntityType.WOLF,
+            EntityType.CHICKEN,
+            EntityType.COD,
+            EntityType.SALMON,
+            EntityType.TROPICAL_FISH,
+            EntityType.PUFFERFISH,
+            EntityType.FOX,
+            EntityType.PANDA,
+            EntityType.TURTLE,
+            EntityType.CAT,
+            EntityType.OCELOT,
+            EntityType.BAT,
+            EntityType.BEE
+    );
 
     private final JavaPlugin plugin;
     private final File file;
@@ -64,7 +86,7 @@ public final class AnimalDataStorage {
         if (animal == null
                 || !animal.isValid()
                 || animal.isDead()
-                || !animal.getType().isAlive()) {
+                || !SUPPORTED_ANIMALS.contains(animal.getType())) {
             return;
         }
 
@@ -199,12 +221,12 @@ public final class AnimalDataStorage {
                 }
 
                 EntityType type = EntityType.valueOf(
-                        typeName.toUpperCase()
+                        typeName.toUpperCase(Locale.ROOT)
                 );
 
-                if (!type.isAlive()) {
+                if (!SUPPORTED_ANIMALS.contains(type)) {
                     throw new IllegalArgumentException(
-                            "Тип сущности не является живой сущностью."
+                            "Этот вид не поддерживается плагином."
                     );
                 }
 
