@@ -8,6 +8,7 @@ description: Custom enchantments for OUR WORLD Vanilla+
 
 dependencies:
   server:
-    - name: OurWorldMining
+    OurWorldMining:
+      load: BEFORE
       required: false
       join-classpath: true
