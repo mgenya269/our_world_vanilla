@@ -23,32 +23,44 @@ public final class OWEBootstrap implements PluginBootstrap {
     @Override
     public void bootstrap(BootstrapContext context) {
 
+        // Все поддерживаемые инструменты:
+        // деревянные, каменные, медные, железные,
+        // золотые, алмазные и незеритовые.
+
         var allTools = RegistrySet.keySet(
                 RegistryKey.ITEM,
                 List.of(
+                        // Кирки
                         ItemTypeKeys.WOODEN_PICKAXE,
                         ItemTypeKeys.STONE_PICKAXE,
+                        ItemTypeKeys.COPPER_PICKAXE,
                         ItemTypeKeys.IRON_PICKAXE,
                         ItemTypeKeys.GOLDEN_PICKAXE,
                         ItemTypeKeys.DIAMOND_PICKAXE,
                         ItemTypeKeys.NETHERITE_PICKAXE,
 
+                        // Топоры
                         ItemTypeKeys.WOODEN_AXE,
                         ItemTypeKeys.STONE_AXE,
+                        ItemTypeKeys.COPPER_AXE,
                         ItemTypeKeys.IRON_AXE,
                         ItemTypeKeys.GOLDEN_AXE,
                         ItemTypeKeys.DIAMOND_AXE,
                         ItemTypeKeys.NETHERITE_AXE,
 
+                        // Лопаты
                         ItemTypeKeys.WOODEN_SHOVEL,
                         ItemTypeKeys.STONE_SHOVEL,
+                        ItemTypeKeys.COPPER_SHOVEL,
                         ItemTypeKeys.IRON_SHOVEL,
                         ItemTypeKeys.GOLDEN_SHOVEL,
                         ItemTypeKeys.DIAMOND_SHOVEL,
                         ItemTypeKeys.NETHERITE_SHOVEL,
 
+                        // Мотыги
                         ItemTypeKeys.WOODEN_HOE,
                         ItemTypeKeys.STONE_HOE,
+                        ItemTypeKeys.COPPER_HOE,
                         ItemTypeKeys.IRON_HOE,
                         ItemTypeKeys.GOLDEN_HOE,
                         ItemTypeKeys.DIAMOND_HOE,
@@ -60,12 +72,15 @@ public final class OWEBootstrap implements PluginBootstrap {
                 RegistryEvents.ENCHANTMENT.compose(),
                 event -> {
 
+                    // БУР — только кирки
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:bur")),
                             builder -> builder
                                     .description(goldName("Бур"))
                                     .supportedItems(
-                                            event.getOrCreateTag(ItemTypeTagKeys.PICKAXES)
+                                            event.getOrCreateTag(
+                                                    ItemTypeTagKeys.PICKAXES
+                                            )
                                     )
                                     .weight(1)
                                     .maxLevel(1)
@@ -79,12 +94,15 @@ public final class OWEBootstrap implements PluginBootstrap {
                                     .activeSlots(EquipmentSlotGroup.MAINHAND)
                     );
 
+                    // ЭКСКАВАТОР — только лопаты
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:excavator")),
                             builder -> builder
                                     .description(goldName("Экскаватор"))
                                     .supportedItems(
-                                            event.getOrCreateTag(ItemTypeTagKeys.SHOVELS)
+                                            event.getOrCreateTag(
+                                                    ItemTypeTagKeys.SHOVELS
+                                            )
                                     )
                                     .weight(1)
                                     .maxLevel(1)
@@ -98,6 +116,7 @@ public final class OWEBootstrap implements PluginBootstrap {
                                     .activeSlots(EquipmentSlotGroup.MAINHAND)
                     );
 
+                    // АВТОПЛАВКА — все инструменты
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:autosmelt")),
                             builder -> builder
@@ -115,6 +134,7 @@ public final class OWEBootstrap implements PluginBootstrap {
                                     .activeSlots(EquipmentSlotGroup.MAINHAND)
                     );
 
+                    // МАГНИТ — все инструменты
                     event.registry().register(
                             EnchantmentKeys.create(Key.key("ourworld:magnet")),
                             builder -> builder
