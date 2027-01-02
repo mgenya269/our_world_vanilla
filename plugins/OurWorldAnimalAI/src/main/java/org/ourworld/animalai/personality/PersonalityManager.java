@@ -15,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class PersonalityManager {
 
@@ -25,35 +26,26 @@ public final class PersonalityManager {
     private final NamespacedKey courageKey;
     private final NamespacedKey sociabilityKey;
 
-    private final Set<EntityType> supportedAnimals =
-            EnumSet.of(
-                    EntityType.COW,
-                    EntityType.SHEEP,
-                    EntityType.PIG,
-                    EntityType.HORSE,
+    private final Set<EntityType> supportedAnimals = EnumSet.of(
+            EntityType.COW,
+            EntityType.SHEEP,
+            EntityType.PIG,
+            EntityType.HORSE,
+            EntityType.WOLF,
+            EntityType.CHICKEN,
+            EntityType.COD,
+            EntityType.SALMON,
+            EntityType.TROPICAL_FISH,
+            EntityType.PUFFERFISH,
+            EntityType.FOX,
+            EntityType.PANDA,
+            EntityType.TURTLE,
+            EntityType.CAT,
+            EntityType.OCELOT,
+            EntityType.BAT,
+            EntityType.BEE
+    );
 
-                    EntityType.WOLF,
-                    EntityType.CHICKEN,
-                    EntityType.COD,
-                    EntityType.SALMON,
-                    EntityType.TROPICAL_FISH,
-                    EntityType.PUFFERFISH,
-
-                    EntityType.FOX,
-                    EntityType.PANDA,
-                    EntityType.TURTLE,
-
-                    EntityType.CAT,
-                    EntityType.OCELOT,
-                    EntityType.BAT,
-
-                    EntityType.BEE
-            );
-
-    /*
-     * Используется, когда persistent: false.
-     * Такие характеристики существуют только до перезапуска сервера.
-     */
     private final Map<UUID, Personality> sessionPersonalities =
             new HashMap<>();
 
@@ -72,35 +64,21 @@ public final class PersonalityManager {
     private boolean enabled;
     private boolean persistent;
 
+    private boolean inheritanceEnabled;
+    private int parentInfluence;
+    private int randomVariation;
+
     public PersonalityManager(JavaPlugin plugin) {
         this.plugin = plugin;
 
-        fearKey = new NamespacedKey(
-                plugin,
-                "personality_fear"
-        );
-
-        curiosityKey = new NamespacedKey(
-                plugin,
-                "personality_curiosity"
-        );
-
-        courageKey = new NamespacedKey(
-                plugin,
-                "personality_courage"
-        );
-
-        sociabilityKey = new NamespacedKey(
-                plugin,
-                "personality_sociability"
-        );
+        fearKey = new NamespacedKey(plugin, "personality_fear");
+        curiosityKey = new NamespacedKey(plugin, "personality_curiosity");
+        courageKey = new NamespacedKey(plugin, "personality_courage");
+        sociabilityKey = new NamespacedKey(plugin, "personality_sociability");
 
         reload();
     }
 
-    /**
-     * Перечитывает настройки характеристик.
-     */
     public void reload() {
         FileConfiguration config = plugin.getConfig();
 
@@ -129,11 +107,23 @@ public final class PersonalityManager {
         int[] sociabilityRange = getRange(config, "sociability");
         sociabilityMin = sociabilityRange[0];
         sociabilityMax = sociabilityRange[1];
+
+        inheritanceEnabled = config.getBoolean(
+                "personality.inheritance.enabled",
+                true
+        );
+
+        parentInfluence = clamp(config.getInt(
+                "personality.inheritance.parent-influence",
+                70
+        ));
+
+        randomVariation = clamp(config.getInt(
+                "personality.inheritance.random-variation",
+                15
+        ));
     }
 
-    /**
-     * Загружает и нормализует диапазон одной характеристики.
-     */
     private int[] getRange(
             FileConfiguration config,
             String trait
@@ -167,9 +157,6 @@ public final class PersonalityManager {
         return Math.max(0, Math.min(100, value));
     }
 
-    /**
-     * Проверяет, входит ли животное в список поддерживаемых видов.
-     */
     public boolean isSupported(LivingEntity animal) {
         return animal != null
                 && supportedAnimals.contains(animal.getType());
@@ -183,9 +170,18 @@ public final class PersonalityManager {
         return persistent;
     }
 
-    /**
-     * Возвращает существующую личность или создаёт новую.
-     */
+    public boolean isInheritanceEnabled() {
+        return inheritanceEnabled;
+    }
+
+    public int getParentInfluence() {
+        return parentInfluence;
+    }
+
+    public int getRandomVariation() {
+        return randomVariation;
+    }
+
     public Personality getOrCreate(LivingEntity animal) {
         if (!isSupported(animal) || !enabled) {
             return null;
@@ -194,10 +190,6 @@ public final class PersonalityManager {
         Personality existing = get(animal);
 
         if (existing != null) {
-            /*
-             * Если личность была создана в текущей сессии,
-             * а сохранение теперь включено, записываем её в PDC.
-             */
             if (persistent
                     && sessionPersonalities.containsKey(
                             animal.getUniqueId()
@@ -212,24 +204,11 @@ public final class PersonalityManager {
 
         save(animal, personality);
 
-        if (plugin.getConfig().getBoolean(
-                "debug.log-personality-generation",
-                false
-        )) {
-            plugin.getLogger().info(
-                    "Создана личность для "
-                            + animal.getType()
-                            + " (" + animal.getUniqueId() + "): "
-                            + personality
-            );
-        }
+        logGeneration(animal, personality, "случайная генерация");
 
         return personality;
     }
 
-    /**
-     * Получает личность из PDC или временного хранилища.
-     */
     public Personality get(LivingEntity animal) {
         if (!isSupported(animal)) {
             return null;
@@ -276,10 +255,6 @@ public final class PersonalityManager {
                 PersistentDataType.INTEGER
         );
 
-        /*
-         * Если отсутствует хотя бы одна характеристика,
-         * считаем набор неполным и создаём новую личность.
-         */
         if (fear == null
                 || curiosity == null
                 || courage == null
@@ -295,9 +270,6 @@ public final class PersonalityManager {
         );
     }
 
-    /**
-     * Сохраняет личность в зависимости от настройки persistent.
-     */
     public void save(
             LivingEntity animal,
             Personality personality
@@ -319,35 +291,23 @@ public final class PersonalityManager {
         PersistentDataContainer data =
                 animal.getPersistentDataContainer();
 
-        data.set(
-                fearKey,
-                PersistentDataType.INTEGER,
-                personality.getFear()
-        );
+        data.set(fearKey, PersistentDataType.INTEGER,
+                personality.getFear());
 
-        data.set(
-                curiosityKey,
-                PersistentDataType.INTEGER,
-                personality.getCuriosity()
-        );
+        data.set(curiosityKey, PersistentDataType.INTEGER,
+                personality.getCuriosity());
 
-        data.set(
-                courageKey,
-                PersistentDataType.INTEGER,
-                personality.getCourage()
-        );
+        data.set(courageKey, PersistentDataType.INTEGER,
+                personality.getCourage());
 
-        data.set(
-                sociabilityKey,
-                PersistentDataType.INTEGER,
-                personality.getSociability()
-        );
+        data.set(sociabilityKey, PersistentDataType.INTEGER,
+                personality.getSociability());
 
         sessionPersonalities.remove(animalId);
     }
 
     /**
-     * Создаёт новую случайную личность.
+     * Создаёт случайную личность в настроенных диапазонах.
      */
     public Personality createRandomPersonality() {
         return new Personality(
@@ -356,6 +316,126 @@ public final class PersonalityManager {
                 randomValue(courageMin, courageMax),
                 randomValue(sociabilityMin, sociabilityMax)
         );
+    }
+
+    /**
+     * Создаёт личность детёныша на основе характеристик родителей.
+     *
+     * parent-influence задаёт долю среднего значения родителей.
+     * Остальная часть берётся из обычного диапазона генерации.
+     * random-variation задаёт максимальное случайное отклонение
+     * для каждой характеристики.
+     *
+     * Возвращает false, если наследование невозможно.
+     */
+    public boolean inheritFromParents(
+            LivingEntity child,
+            LivingEntity firstParent,
+            LivingEntity secondParent
+    ) {
+        if (!enabled
+                || !inheritanceEnabled
+                || !isValidFamily(child, firstParent, secondParent)) {
+            return false;
+        }
+
+        Personality first = getOrCreate(firstParent);
+        Personality second = getOrCreate(secondParent);
+
+        if (first == null || second == null) {
+            return false;
+        }
+
+        Personality inherited = new Personality(
+                inheritTrait(
+                        first.getFear(),
+                        second.getFear(),
+                        fearMin,
+                        fearMax
+                ),
+                inheritTrait(
+                        first.getCuriosity(),
+                        second.getCuriosity(),
+                        curiosityMin,
+                        curiosityMax
+                ),
+                inheritTrait(
+                        first.getCourage(),
+                        second.getCourage(),
+                        courageMin,
+                        courageMax
+                ),
+                inheritTrait(
+                        first.getSociability(),
+                        second.getSociability(),
+                        sociabilityMin,
+                        sociabilityMax
+                )
+        );
+
+        save(child, inherited);
+
+        logGeneration(child, inherited, "наследование от родителей");
+
+        return true;
+    }
+
+    private boolean isValidFamily(
+            LivingEntity child,
+            LivingEntity firstParent,
+            LivingEntity secondParent
+    ) {
+        if (!isSupported(child)
+                || !isSupported(firstParent)
+                || !isSupported(secondParent)) {
+            return false;
+        }
+
+        if (child.getType() != firstParent.getType()
+                || child.getType() != secondParent.getType()) {
+            return false;
+        }
+
+        if (child.getUniqueId().equals(firstParent.getUniqueId())
+                || child.getUniqueId().equals(secondParent.getUniqueId())
+                || firstParent.getUniqueId().equals(secondParent.getUniqueId())) {
+            return false;
+        }
+
+        if (!child.getWorld().equals(firstParent.getWorld())
+                || !child.getWorld().equals(secondParent.getWorld())) {
+            return false;
+        }
+
+        return firstParent.isValid()
+                && secondParent.isValid()
+                && !firstParent.isDead()
+                && !secondParent.isDead();
+    }
+
+    private int inheritTrait(
+            int firstParentValue,
+            int secondParentValue,
+            int min,
+            int max
+    ) {
+        double parentAverage =
+                (firstParentValue + secondParentValue) / 2.0;
+
+        int randomBase = randomValue(min, max);
+
+        double inheritedBase =
+                parentAverage * (parentInfluence / 100.0)
+                        + randomBase * ((100 - parentInfluence) / 100.0);
+
+        int variation = randomVariation == 0
+                ? 0
+                : ThreadLocalRandom.current().nextInt(
+                        -randomVariation,
+                        randomVariation + 1
+                );
+
+        return clamp((int) Math.round(inheritedBase) + variation);
     }
 
     private int randomValue(int min, int max) {
@@ -368,14 +448,12 @@ public final class PersonalityManager {
             safeMax = temporary;
         }
 
-        return java.util.concurrent.ThreadLocalRandom
-                .current()
-                .nextInt(safeMin, safeMax + 1);
+        return ThreadLocalRandom.current().nextInt(
+                safeMin,
+                safeMax + 1
+        );
     }
 
-    /**
-     * Устанавливает переданную личность животному.
-     */
     public void setPersonality(
             LivingEntity animal,
             Personality personality
@@ -383,9 +461,6 @@ public final class PersonalityManager {
         save(animal, personality);
     }
 
-    /**
-     * Генерирует новую личность для животного.
-     */
     public void randomize(LivingEntity animal) {
         if (!isSupported(animal) || !enabled) {
             return;
@@ -394,15 +469,14 @@ public final class PersonalityManager {
         save(animal, createRandomPersonality());
     }
 
-    /**
-     * Изменяет одну характеристику.
-     */
     public void setTrait(
             LivingEntity animal,
             String trait,
             int value
     ) {
-        if (!isSupported(animal) || !enabled || trait == null) {
+        if (!isSupported(animal)
+                || !enabled
+                || trait == null) {
             return;
         }
 
@@ -420,16 +494,32 @@ public final class PersonalityManager {
         save(animal, personality);
     }
 
-    /**
-     * Возвращает неизменяемую копию списка поддерживаемых видов.
-     */
+    private void logGeneration(
+            LivingEntity animal,
+            Personality personality,
+            String reason
+    ) {
+        if (!plugin.getConfig().getBoolean(
+                "debug.log-personality-generation",
+                false
+        )) {
+            return;
+        }
+
+        plugin.getLogger().info(
+                "Создана личность для "
+                        + animal.getType()
+                        + " (" + animal.getUniqueId() + "), причина: "
+                        + reason
+                        + ". Характеристики: "
+                        + personality
+        );
+    }
+
     public Set<EntityType> getSupportedAnimals() {
         return Set.copyOf(supportedAnimals);
     }
 
-    /**
-     * Очищает временные данные.
-     */
     public void clearSessionData() {
         sessionPersonalities.clear();
     }
