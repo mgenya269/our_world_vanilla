@@ -1,7 +1,6 @@
 
 package org.ourworld.animalai.command;
 
-import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -12,6 +11,7 @@ import org.bukkit.entity.Player;
 
 import org.ourworld.animalai.OurWorldAnimalAI;
 import org.ourworld.animalai.personality.Personality;
+import org.ourworld.animalai.personality.PersonalityManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -56,39 +56,31 @@ public final class AnimalAICommand implements CommandExecutor {
 
         switch (args[0].toLowerCase()) {
             case "help" -> sendHelp(sender);
-
             case "info" -> sendInfo(sender);
-
             case "inspect" -> inspect(sender);
-
             case "traits" -> showTraits(sender);
-
             case "personality" -> handlePersonality(sender, args);
-
             case "memory" -> showMemory(sender);
-
             case "herd" -> showHerd(sender);
-
             case "stats" -> showStats(sender);
 
             case "reload" -> {
-                if (!requireAdmin(sender)) return true;
+                if (!requireAdmin(sender)) {
+                    return true;
+                }
 
                 plugin.reloadPlugin();
+
                 sender.sendMessage(ChatColor.GREEN
                         + "Настройки OurWorldAnimalAI перезагружены.");
             }
 
             case "debug" -> toggleDebug(sender);
-
             case "pause" -> handlePause(sender, args);
-
             case "reset" -> handleReset(sender, args);
 
-            default -> {
-                sender.sendMessage(ChatColor.RED
-                        + "Неизвестная команда. Используйте /owai help.");
-            }
+            default -> sender.sendMessage(ChatColor.RED
+                    + "Неизвестная команда. Используйте /owai help.");
         }
 
         return true;
@@ -99,40 +91,36 @@ public final class AnimalAICommand implements CommandExecutor {
                 + "===== OurWorldAnimalAI =====");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai info "
-                + ChatColor.GRAY + "- информация о плагине");
+                + "/owai help " + ChatColor.GRAY + "- справка");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai inspect "
-                + ChatColor.GRAY + "- осмотреть ближайшее животное");
+                + "/owai info " + ChatColor.GRAY + "- информация о плагине");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai traits "
-                + ChatColor.GRAY + "- список характеристик");
+                + "/owai inspect " + ChatColor.GRAY + "- осмотреть животное");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai personality "
-                + ChatColor.GRAY + "- личность животного");
+                + "/owai traits " + ChatColor.GRAY + "- характеристики личности");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai personality set <trait> <value>");
+                + "/owai personality " + ChatColor.GRAY + "- личность животного");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai personality random");
+                + "/owai memory " + ChatColor.GRAY + "- информация о памяти");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai memory "
-                + ChatColor.GRAY + "- информация о памяти");
+                + "/owai herd " + ChatColor.GRAY + "- информация о стадах");
 
         sender.sendMessage(ChatColor.YELLOW
-                + "/owai herd "
-                + ChatColor.GRAY + "- информация о стаде");
-
-        sender.sendMessage(ChatColor.YELLOW
-                + "/owai stats "
-                + ChatColor.GRAY + "- статистика");
+                + "/owai stats " + ChatColor.GRAY + "- статистика");
 
         if (sender.hasPermission(ADMIN_PERMISSION)) {
+            sender.sendMessage(ChatColor.RED
+                    + "/owai personality set <trait> <value>");
+
+            sender.sendMessage(ChatColor.RED
+                    + "/owai personality random");
+
             sender.sendMessage(ChatColor.RED
                     + "/owai reload");
 
@@ -148,6 +136,9 @@ public final class AnimalAICommand implements CommandExecutor {
     }
 
     private void sendInfo(CommandSender sender) {
+        PersonalityManager manager =
+                plugin.getPersonalityManager();
+
         sender.sendMessage(ChatColor.GOLD
                 + "OurWorldAnimalAI");
 
@@ -156,8 +147,7 @@ public final class AnimalAICommand implements CommandExecutor {
 
         sender.sendMessage(ChatColor.GRAY
                 + "Поддерживаемые виды: "
-                + plugin.getPersonalityManager()
-                .getSupportedAnimals().size());
+                + manager.getSupportedAnimals().size());
 
         sender.sendMessage(ChatColor.GRAY
                 + "Состояние: "
@@ -166,10 +156,16 @@ public final class AnimalAICommand implements CommandExecutor {
                 : ChatColor.GREEN + "активен"));
 
         sender.sendMessage(ChatColor.GRAY
-                + "Индивидуальные личности: "
-                + (plugin.getPersonalityManager().isEnabled()
-                ? ChatColor.GREEN + "включены"
-                : ChatColor.RED + "выключены"));
+                + "Система личностей: "
+                + (manager.isEnabled()
+                ? ChatColor.GREEN + "включена"
+                : ChatColor.RED + "выключена"));
+
+        sender.sendMessage(ChatColor.GRAY
+                + "Сохранение личностей: "
+                + (manager.isPersistent()
+                ? ChatColor.GREEN + "постоянное"
+                : ChatColor.YELLOW + "только до перезапуска"));
     }
 
     private void inspect(CommandSender sender) {
@@ -187,9 +183,6 @@ public final class AnimalAICommand implements CommandExecutor {
             return;
         }
 
-        Personality personality =
-                plugin.getPersonalityManager().getOrCreate(animal);
-
         sender.sendMessage(ChatColor.GOLD
                 + "===== Информация о животном =====");
 
@@ -198,6 +191,15 @@ public final class AnimalAICommand implements CommandExecutor {
 
         sender.sendMessage(ChatColor.GRAY
                 + "UUID: " + animal.getUniqueId());
+
+        if (!plugin.getPersonalityManager().isEnabled()) {
+            sender.sendMessage(ChatColor.YELLOW
+                    + "Система личностей отключена в настройках.");
+            return;
+        }
+
+        Personality personality =
+                plugin.getPersonalityManager().getOrCreate(animal);
 
         sendPersonality(sender, personality);
     }
@@ -244,6 +246,12 @@ public final class AnimalAICommand implements CommandExecutor {
             Personality personality =
                     plugin.getPersonalityManager().getOrCreate(animal);
 
+            if (personality == null) {
+                sender.sendMessage(ChatColor.YELLOW
+                        + "Система личностей отключена.");
+                return;
+            }
+
             sender.sendMessage(ChatColor.GOLD
                     + "Личность: " + animal.getType());
 
@@ -252,6 +260,15 @@ public final class AnimalAICommand implements CommandExecutor {
         }
 
         if (!requireAdmin(sender)) {
+            return;
+        }
+
+        PersonalityManager manager =
+                plugin.getPersonalityManager();
+
+        if (!manager.isEnabled()) {
+            sender.sendMessage(ChatColor.RED
+                    + "Сначала включите personality.enabled в config.yml.");
             return;
         }
 
@@ -264,7 +281,13 @@ public final class AnimalAICommand implements CommandExecutor {
         }
 
         if (args[1].equalsIgnoreCase("random")) {
-            plugin.getPersonalityManager().randomize(animal);
+            if (args.length != 2) {
+                sender.sendMessage(ChatColor.RED
+                        + "Использование: /owai personality random");
+                return;
+            }
+
+            manager.randomize(animal);
 
             sender.sendMessage(ChatColor.GREEN
                     + "Личность животного случайным образом изменена.");
@@ -302,11 +325,7 @@ public final class AnimalAICommand implements CommandExecutor {
                 return;
             }
 
-            plugin.getPersonalityManager().setTrait(
-                    animal,
-                    trait,
-                    value
-            );
+            manager.setTrait(animal, trait, value);
 
             sender.sendMessage(ChatColor.GREEN
                     + "Характеристика "
@@ -316,13 +335,20 @@ public final class AnimalAICommand implements CommandExecutor {
         }
 
         sender.sendMessage(ChatColor.RED
-                + "Используйте /owai personality или /owai personality random.");
+                + "Используйте /owai personality, "
+                + "/owai personality random или /owai personality set.");
     }
 
     private void sendPersonality(
             CommandSender sender,
             Personality personality
     ) {
+        if (personality == null) {
+            sender.sendMessage(ChatColor.RED
+                    + "Не удалось получить личность животного.");
+            return;
+        }
+
         sender.sendMessage(ChatColor.YELLOW
                 + "Пугливость: " + personality.getFear());
 
@@ -344,11 +370,10 @@ public final class AnimalAICommand implements CommandExecutor {
                 + "Система памяти подключена.");
 
         sender.sendMessage(ChatColor.GRAY
-                + "Данные сохраняются в memory.yml.");
+                + "Хранилище: memory.yml.");
 
         sender.sendMessage(ChatColor.GRAY
-                + "Подробный просмотр воспоминаний будет подключён "
-                + "после завершения интерфейса памяти.");
+                + "Просмотр отдельных воспоминаний пока не реализован.");
     }
 
     private void showHerd(CommandSender sender) {
@@ -456,6 +481,15 @@ public final class AnimalAICommand implements CommandExecutor {
             return;
         }
 
+        PersonalityManager manager =
+                plugin.getPersonalityManager();
+
+        if (!manager.isEnabled()) {
+            sender.sendMessage(ChatColor.RED
+                    + "Система личностей отключена. Сброс невозможен.");
+            return;
+        }
+
         double radius;
 
         try {
@@ -475,18 +509,19 @@ public final class AnimalAICommand implements CommandExecutor {
         }
 
         UUID playerId = player.getUniqueId();
+        long now = System.currentTimeMillis();
+
         ResetRequest previous = resetRequests.get(playerId);
 
         if (previous == null
-                || System.currentTimeMillis() > previous.expiresAt
+                || now > previous.expiresAt
                 || Double.compare(previous.radius, radius) != 0) {
 
             resetRequests.put(
                     playerId,
                     new ResetRequest(
                             radius,
-                            System.currentTimeMillis()
-                                    + RESET_CONFIRMATION_TIME
+                            now + RESET_CONFIRMATION_TIME
                     )
             );
 
@@ -507,6 +542,7 @@ public final class AnimalAICommand implements CommandExecutor {
         resetRequests.remove(playerId);
 
         int changed = 0;
+        double radiusSquared = radius * radius;
 
         for (Entity entity : player.getNearbyEntities(
                 radius,
@@ -517,11 +553,17 @@ public final class AnimalAICommand implements CommandExecutor {
                 continue;
             }
 
-            if (!plugin.getPersonalityManager().isSupported(animal)) {
+            if (!manager.isSupported(animal)) {
                 continue;
             }
 
-            plugin.getPersonalityManager().randomize(animal);
+            if (player.getLocation().distanceSquared(
+                    animal.getLocation()
+            ) > radiusSquared) {
+                continue;
+            }
+
+            manager.randomize(animal);
             changed++;
         }
 
@@ -553,10 +595,12 @@ public final class AnimalAICommand implements CommandExecutor {
             double distance = player.getLocation()
                     .distanceSquared(animal.getLocation());
 
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                nearest = animal;
+            if (distance > nearestDistance) {
+                continue;
             }
+
+            nearestDistance = distance;
+            nearest = animal;
         }
 
         return nearest;
