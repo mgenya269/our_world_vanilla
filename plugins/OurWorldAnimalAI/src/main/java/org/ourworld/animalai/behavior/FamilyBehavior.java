@@ -38,21 +38,20 @@ public final class FamilyBehavior extends AnimalBehavior {
 
     @Override
     public void update(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || !plugin.getConfig().getBoolean(
+                        "families.enabled",
+                        true
+                )) {
             return;
         }
 
-        if (!plugin.getConfig().getBoolean(
-                "families.enabled",
-                true
-        )) {
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
             return;
         }
-
-        double radius = plugin.getConfig().getDouble(
-                "families.radius",
-                12.0
-        );
 
         List<LivingEntity> nearby = findNearbyAnimals(
                 animal,
@@ -64,18 +63,17 @@ public final class FamilyBehavior extends AnimalBehavior {
             return;
         }
 
-        Personality personality = getPersonality(animal);
-
-        if (personality == null) {
-            return;
-        }
-
-        boolean isYoung = isYoung(animal);
+        boolean youngAnimal = isYoung(animal);
 
         int adults = 0;
         int young = 0;
 
         for (LivingEntity other : nearby) {
+            if (other.getType() != animal.getType()
+                    || !isClose(animal, other, radius)) {
+                continue;
+            }
+
             if (isYoung(other)) {
                 young++;
             } else {
@@ -83,7 +81,7 @@ public final class FamilyBehavior extends AnimalBehavior {
             }
         }
 
-        if (isYoung && adults > 0) {
+        if (youngAnimal && adults > 0) {
             remember(
                     animal,
                     AnimalMemory.MemoryType.ANIMAL_INTERACTION,
@@ -91,7 +89,7 @@ public final class FamilyBehavior extends AnimalBehavior {
             );
         }
 
-        if (!isYoung && young > 0) {
+        if (!youngAnimal && young > 0) {
             remember(
                     animal,
                     AnimalMemory.MemoryType.ANIMAL_INTERACTION,
@@ -99,14 +97,30 @@ public final class FamilyBehavior extends AnimalBehavior {
             );
         }
 
-        if (personality.getSociability() >= 70
+        Personality personality = getPersonality(animal);
+
+        if (personality != null
+                && personality.getSociability() >= 70
                 && adults + young >= 2) {
             remember(
                     animal,
                     AnimalMemory.MemoryType.ANIMAL_INTERACTION,
-                    "Животное взаимодействует с другими представителями своего вида."
+                    "Животное находится рядом с несколькими сородичами."
             );
         }
+    }
+
+    private double getConfiguredRadius() {
+        double radius = plugin.getConfig().getDouble(
+                "families.radius",
+                12.0
+        );
+
+        if (!Double.isFinite(radius)) {
+            return 12.0;
+        }
+
+        return Math.max(0.0, Math.min(radius, 64.0));
     }
 
     private boolean isYoung(LivingEntity animal) {
@@ -115,14 +129,15 @@ public final class FamilyBehavior extends AnimalBehavior {
     }
 
     public int getNearbyFamilySize(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal) || !supports(animal)) {
             return 0;
         }
 
-        double radius = plugin.getConfig().getDouble(
-                "families.radius",
-                12.0
-        );
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
+            return 1;
+        }
 
         return findNearbyAnimals(
                 animal,
@@ -132,14 +147,15 @@ public final class FamilyBehavior extends AnimalBehavior {
     }
 
     public boolean hasNearbyYoung(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal) || !supports(animal)) {
             return false;
         }
 
-        double radius = plugin.getConfig().getDouble(
-                "families.radius",
-                12.0
-        );
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
+            return false;
+        }
 
         return findNearbyAnimals(
                 animal,
