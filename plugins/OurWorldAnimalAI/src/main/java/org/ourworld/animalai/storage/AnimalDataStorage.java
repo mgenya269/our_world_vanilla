@@ -20,28 +20,48 @@ public final class AnimalDataStorage {
     private final JavaPlugin plugin;
     private final File file;
 
-    private final Map<UUID, AnimalRecord> records = new HashMap<>();
+    private final Map<UUID, AnimalRecord> records =
+            new HashMap<>();
 
     public AnimalDataStorage(JavaPlugin plugin) {
         this.plugin = plugin;
-
-        if (!plugin.getDataFolder().exists()
-                && !plugin.getDataFolder().mkdirs()) {
-            plugin.getLogger().severe(
-                    "Не удалось создать папку данных плагина."
-            );
-        }
 
         this.file = new File(
                 plugin.getDataFolder(),
                 "animals.yml"
         );
 
+        ensureDataFolder();
         loadAll();
     }
 
+    /**
+     * Проверяет и при необходимости создаёт папку данных.
+     */
+    private boolean ensureDataFolder() {
+        if (plugin.getDataFolder().exists()) {
+            return plugin.getDataFolder().isDirectory();
+        }
+
+        if (plugin.getDataFolder().mkdirs()) {
+            return true;
+        }
+
+        plugin.getLogger().severe(
+                "Не удалось создать папку данных плагина."
+        );
+
+        return false;
+    }
+
+    /**
+     * Добавляет животное в учёт или обновляет время последнего появления.
+     */
     public void track(LivingEntity animal) {
-        if (animal == null || !animal.isValid() || animal.isDead()) {
+        if (animal == null
+                || !animal.isValid()
+                || animal.isDead()
+                || !animal.getType().isAlive()) {
             return;
         }
 
@@ -58,6 +78,9 @@ public final class AnimalDataStorage {
         );
     }
 
+    /**
+     * Удаляет животное из учёта.
+     */
     public void remove(UUID animalId) {
         if (animalId == null) {
             return;
@@ -66,6 +89,9 @@ public final class AnimalDataStorage {
         records.remove(animalId);
     }
 
+    /**
+     * Возвращает запись животного.
+     */
     public AnimalRecord getRecord(UUID animalId) {
         if (animalId == null) {
             return null;
@@ -75,29 +101,69 @@ public final class AnimalDataStorage {
     }
 
     public boolean contains(UUID animalId) {
-        return animalId != null && records.containsKey(animalId);
+        return animalId != null
+                && records.containsKey(animalId);
     }
 
+    /**
+     * Количество всех учтённых животных.
+     */
     public int getTrackedCount() {
         return records.size();
     }
 
+    /**
+     * Количество учтённых животных определённого вида.
+     */
+    public int getTrackedCount(String entityType) {
+        if (entityType == null) {
+            return 0;
+        }
+
+        int count = 0;
+
+        for (AnimalRecord record : records.values()) {
+            if (record.getType().equalsIgnoreCase(entityType)) {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    /**
+     * Сохраняет учёт животных в animals.yml.
+     */
     public void saveAll() {
-        YamlConfiguration config = new YamlConfiguration();
+        if (!ensureDataFolder()) {
+            return;
+        }
+
+        YamlConfiguration config =
+                new YamlConfiguration();
 
         for (AnimalRecord record : records.values()) {
             String path = "animals." + record.getAnimalId();
 
-            config.set(path + ".type", record.getType());
+            config.set(
+                    path + ".type",
+                    record.getType()
+            );
+
             config.set(
                     path + ".world",
                     record.getWorldId().toString()
             );
-            config.set(path + ".last-seen", record.getLastSeen());
+
+            config.set(
+                    path + ".last-seen",
+                    record.getLastSeen()
+            );
         }
 
         try {
             config.save(file);
+
         } catch (IOException exception) {
             plugin.getLogger().log(
                     Level.SEVERE,
@@ -107,6 +173,9 @@ public final class AnimalDataStorage {
         }
     }
 
+    /**
+     * Загружает записи из animals.yml.
+     */
     public void loadAll() {
         records.clear();
 
@@ -137,11 +206,14 @@ public final class AnimalDataStorage {
                 );
 
                 long lastSeen = section.getLong(
-                        key + ".last-seen"
+                        key + ".last-seen",
+                        0L
                 );
 
-                if (type == null || worldString == null) {
-                    continue;
+                if (type == null || type.isBlank()) {
+                    throw new IllegalArgumentException(
+                            "Отсутствует тип животного."
+                    );
                 }
 
                 UUID worldId = UUID.fromString(worldString);
@@ -160,11 +232,20 @@ public final class AnimalDataStorage {
                 plugin.getLogger().warning(
                         "Пропущена повреждённая запись животного: "
                                 + key
+                                + ". Причина: "
+                                + exception.getMessage()
                 );
             }
         }
+
+        plugin.getLogger().info(
+                "Загружено записей животных: " + records.size()
+        );
     }
 
+    /**
+     * Одна сохранённая запись животного.
+     */
     public static final class AnimalRecord {
 
         private final UUID animalId;
@@ -178,6 +259,14 @@ public final class AnimalDataStorage {
                 UUID worldId,
                 long lastSeen
         ) {
+            if (animalId == null
+                    || type == null
+                    || worldId == null) {
+                throw new IllegalArgumentException(
+                        "Поля записи животного не могут быть null."
+                );
+            }
+
             this.animalId = animalId;
             this.type = type;
             this.worldId = worldId;
@@ -200,6 +289,9 @@ public final class AnimalDataStorage {
             return lastSeen;
         }
 
+        /**
+         * Возвращает мир, если он сейчас загружен.
+         */
         public World getWorld() {
             return Bukkit.getWorld(worldId);
         }
