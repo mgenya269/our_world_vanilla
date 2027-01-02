@@ -18,6 +18,7 @@ import org.ourworld.animalai.behavior.IndividualBehavior;
 import org.ourworld.animalai.personality.PersonalityManager;
 import org.ourworld.animalai.memory.MemoryManager;
 import org.ourworld.animalai.herd.HerdManager;
+import org.ourworld.animalai.family.FamilyManager;
 import org.ourworld.animalai.storage.AnimalDataStorage;
 
 import org.ourworld.animalai.listener.AnimalListener;
@@ -38,8 +39,10 @@ public final class OurWorldAnimalAI extends JavaPlugin {
     private PersonalityManager personalityManager;
     private MemoryManager memoryManager;
     private HerdManager herdManager;
+    private FamilyManager familyManager;
 
-    private final List<AnimalBehavior> behaviors = new ArrayList<>();
+    private final List<AnimalBehavior> behaviors =
+            new ArrayList<>();
 
     private BukkitTask behaviorTask;
 
@@ -58,6 +61,10 @@ public final class OurWorldAnimalAI extends JavaPlugin {
         registerCommands();
         registerListeners();
 
+        if (!isEnabled()) {
+            return;
+        }
+
         startBehaviorTask();
 
         getLogger().info("==================================");
@@ -65,6 +72,7 @@ public final class OurWorldAnimalAI extends JavaPlugin {
         getLogger().info(" Индивидуальные характеры: подключены");
         getLogger().info(" Память животных: подключена");
         getLogger().info(" Система стад и групп: подключена");
+        getLogger().info(" Семейные связи: подключены");
         getLogger().info(" Обработка поведения: запущена");
         getLogger().info("==================================");
     }
@@ -81,6 +89,12 @@ public final class OurWorldAnimalAI extends JavaPlugin {
             memoryManager.saveAll();
         }
 
+        if (familyManager != null) {
+            familyManager.clear();
+        }
+
+        behaviors.clear();
+
         getLogger().info("OurWorldAnimalAI остановлен.");
 
         instance = null;
@@ -91,6 +105,7 @@ public final class OurWorldAnimalAI extends JavaPlugin {
         personalityManager = new PersonalityManager(this);
         memoryManager = new MemoryManager(this);
         herdManager = new HerdManager(this);
+        familyManager = new FamilyManager(this);
     }
 
     private void initializeBehaviors() {
@@ -158,7 +173,10 @@ public final class OurWorldAnimalAI extends JavaPlugin {
     private void startBehaviorTask() {
         stopBehaviorTask();
 
-        if (!getConfig().getBoolean("settings.enabled", true)) {
+        if (!getConfig().getBoolean(
+                "settings.enabled",
+                true
+        )) {
             getLogger().info(
                     "Обработка поведения отключена в config.yml."
             );
@@ -193,16 +211,14 @@ public final class OurWorldAnimalAI extends JavaPlugin {
             return;
         }
 
-        if (personalityManager == null
-                || !personalityManager.isEnabled()) {
-            return;
-        }
-
         double radius = Math.max(
                 1.0,
-                getConfig().getDouble(
-                        "settings.detection-radius",
-                        16.0
+                Math.min(
+                        64.0,
+                        getConfig().getDouble(
+                                "settings.detection-radius",
+                                16.0
+                        )
                 )
         );
 
@@ -215,12 +231,8 @@ public final class OurWorldAnimalAI extends JavaPlugin {
         );
 
         /*
-         * Используем только сущностей рядом с игроками.
-         * Не сканируем все загруженные сущности мира.
-         *
-         * LinkedHashMap одновременно:
-         * - убирает повторные UUID;
-         * - сохраняет порядок обнаружения.
+         * Обрабатываем только животных рядом с игроками.
+         * Глобального сканирования миров нет.
          */
         Map<UUID, LivingEntity> nearbyAnimals =
                 new LinkedHashMap<>();
@@ -239,7 +251,8 @@ public final class OurWorldAnimalAI extends JavaPlugin {
                     continue;
                 }
 
-                if (!personalityManager.isSupported(animal)) {
+                if (personalityManager == null
+                        || !personalityManager.isSupported(animal)) {
                     continue;
                 }
 
@@ -264,35 +277,34 @@ public final class OurWorldAnimalAI extends JavaPlugin {
             }
 
             for (AnimalBehavior behavior : behaviors) {
-                if (behavior.supports(animal)) {
-                    try {
-                        behavior.update(animal);
-                    } catch (Exception exception) {
-                        getLogger().warning(
-                                "Ошибка обработки животного "
-                                        + animal.getUniqueId()
-                                        + " (" + animal.getType() + "): "
-                                        + exception.getMessage()
-                        );
-
-                        if (getConfig().getBoolean(
-                                "debug.enabled",
-                                false
-                        )) {
-                            exception.printStackTrace();
-                        }
-                    }
-
-                    // Для одного животного применяется
-                    // только одна подходящая группа поведения.
-                    break;
+                if (!behavior.supports(animal)) {
+                    continue;
                 }
+
+                try {
+                    behavior.update(animal);
+                } catch (Exception exception) {
+                    getLogger().warning(
+                            "Ошибка обработки животного "
+                                    + animal.getUniqueId()
+                                    + " (" + animal.getType() + "): "
+                                    + exception.getMessage()
+                    );
+
+                    if (getConfig().getBoolean(
+                            "debug.enabled",
+                            false
+                    )) {
+                        exception.printStackTrace();
+                    }
+                }
+
+                break;
             }
         }
 
         updateCounter++;
 
-        // Периодически очищаем устаревшие воспоминания.
         if (updateCounter % 60L == 0L
                 && memoryManager != null
                 && memoryManager.isEnabled()) {
@@ -340,6 +352,10 @@ public final class OurWorldAnimalAI extends JavaPlugin {
 
     public HerdManager getHerdManager() {
         return herdManager;
+    }
+
+    public FamilyManager getFamilyManager() {
+        return familyManager;
     }
 
     public boolean isPaused() {
