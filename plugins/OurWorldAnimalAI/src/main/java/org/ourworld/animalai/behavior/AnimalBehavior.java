@@ -2,6 +2,7 @@
 package org.ourworld.animalai.behavior;
 
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
@@ -37,24 +38,39 @@ public abstract class AnimalBehavior {
 
     public abstract void update(LivingEntity animal);
 
+    /**
+     * Получает индивидуальность животного.
+     */
     protected Personality getPersonality(LivingEntity animal) {
+        if (!canProcess(animal) || personalityManager == null) {
+            return null;
+        }
+
         return personalityManager.getOrCreate(animal);
     }
 
+    /**
+     * Ищет ближайших животных указанных видов.
+     * Поиск ограничен загруженной областью вокруг животного.
+     */
     protected List<LivingEntity> findNearbyAnimals(
             LivingEntity animal,
             double radius,
             Set<EntityType> allowedTypes
     ) {
-        if (animal == null || !animal.isValid()) {
-            return Collections.emptyList();
-        }
-
-        if (allowedTypes == null || allowedTypes.isEmpty()) {
+        if (!canProcess(animal)
+                || !Double.isFinite(radius)
+                || radius <= 0
+                || allowedTypes == null
+                || allowedTypes.isEmpty()) {
             return Collections.emptyList();
         }
 
         List<LivingEntity> result = new ArrayList<>();
+
+        double radiusSquared = radius * radius;
+        World world = animal.getWorld();
+        Location origin = animal.getLocation();
 
         for (Entity entity : animal.getNearbyEntities(
                 radius,
@@ -65,11 +81,20 @@ public abstract class AnimalBehavior {
                 continue;
             }
 
+            if (!living.isValid() || living.isDead()) {
+                continue;
+            }
+
+            if (living.getWorld() != world) {
+                continue;
+            }
+
             if (!allowedTypes.contains(living.getType())) {
                 continue;
             }
 
-            if (living.isDead() || !living.isValid()) {
+            if (origin.distanceSquared(living.getLocation())
+                    > radiusSquared) {
                 continue;
             }
 
@@ -106,22 +131,35 @@ public abstract class AnimalBehavior {
             LivingEntity second,
             double radius
     ) {
+        if (!Double.isFinite(radius) || radius < 0) {
+            return false;
+        }
+
         return distanceSquared(first, second)
                 <= radius * radius;
     }
 
     protected Location getLocation(LivingEntity animal) {
-        return animal == null
-                ? null
-                : animal.getLocation();
+        if (!canProcess(animal)) {
+            return null;
+        }
+
+        return animal.getLocation();
     }
 
+    /**
+     * Запоминает событие в памяти животного.
+     */
     protected void remember(
             LivingEntity animal,
             AnimalMemory.MemoryType type,
             String description
     ) {
-        if (memoryManager == null) {
+        if (!canProcess(animal)
+                || memoryManager == null
+                || type == null
+                || description == null
+                || description.isBlank()) {
             return;
         }
 
@@ -137,7 +175,9 @@ public abstract class AnimalBehavior {
             LivingEntity animal,
             AnimalMemory.MemoryType type
     ) {
-        return memoryManager != null
+        return canProcess(animal)
+                && memoryManager != null
+                && type != null
                 && !memoryManager.getMemories(animal, type).isEmpty();
     }
 
@@ -173,10 +213,14 @@ public abstract class AnimalBehavior {
                 : personality.getSociability() / 100.0;
     }
 
+    /**
+     * Общая проверка возможности обработки животного.
+     */
     protected boolean canProcess(LivingEntity animal) {
         return animal != null
                 && animal.isValid()
                 && !animal.isDead()
+                && plugin != null
                 && plugin.isEnabled();
     }
 }
