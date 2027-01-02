@@ -2,9 +2,9 @@
 package org.ourworld.animalai.behavior;
 
 import org.bukkit.Location;
+import org.bukkit.entity.Bee;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
-import org.bukkit.entity.Bee;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import org.ourworld.animalai.memory.AnimalMemory;
@@ -31,37 +31,27 @@ public final class ColonyBehavior extends AnimalBehavior {
 
     @Override
     public boolean supports(LivingEntity animal) {
-        return animal != null
-                && COLONY_ANIMALS.contains(animal.getType());
+        return animal instanceof Bee;
     }
 
     @Override
     public void update(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal)
+                || !supports(animal)
+                || !plugin.getConfig().getBoolean(
+                        "colonies.enabled",
+                        true
+                )) {
             return;
         }
 
-        if (!plugin.getConfig().getBoolean(
-                "colonies.enabled",
-                true
-        )) {
+        Bee bee = (Bee) animal;
+
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
             return;
         }
-
-        if (!(animal instanceof Bee bee)) {
-            return;
-        }
-
-        Personality personality = getPersonality(animal);
-
-        if (personality == null) {
-            return;
-        }
-
-        double radius = plugin.getConfig().getDouble(
-                "colonies.radius",
-                12.0
-        );
 
         List<LivingEntity> nearby = findNearbyAnimals(
                 bee,
@@ -69,43 +59,74 @@ public final class ColonyBehavior extends AnimalBehavior {
                 COLONY_ANIMALS
         );
 
-        if (!nearby.isEmpty()
-                && personality.getSociability() >= 65) {
+        Personality personality = getPersonality(bee);
+
+        double sociability = personality == null
+                ? 0.5
+                : personality.getSociability() / 100.0;
+
+        if (!nearby.isEmpty() && sociability >= 0.65) {
             remember(
                     bee,
                     AnimalMemory.MemoryType.ANIMAL_INTERACTION,
-                    "Пчела находится рядом с другими пчёлами своей колонии."
+                    "Пчела находится рядом с другими пчёлами."
             );
         }
 
         rememberHiveLocation(bee);
     }
 
+    private double getConfiguredRadius() {
+        double radius = plugin.getConfig().getDouble(
+                "colonies.radius",
+                12.0
+        );
+
+        if (!Double.isFinite(radius)) {
+            return 12.0;
+        }
+
+        return Math.max(0.0, Math.min(radius, 64.0));
+    }
+
+    /**
+     * Запоминает координаты известного улья.
+     * Не объявляет улей безопасным местом:
+     * возле него могут находиться угрозы.
+     */
     private void rememberHiveLocation(Bee bee) {
         Location hiveLocation = bee.getHive();
 
-        if (hiveLocation == null || hiveLocation.getWorld() == null) {
+        if (hiveLocation == null
+                || hiveLocation.getWorld() == null) {
             return;
         }
 
         remember(
                 bee,
-                AnimalMemory.MemoryType.SAFE_LOCATION,
-                "Известное место улья."
+                AnimalMemory.MemoryType.ANIMAL_INTERACTION,
+                "Пчеле известны координаты её улья."
         );
     }
 
+    /**
+     * Возвращает число пчёл поблизости,
+     * включая саму проверяемую пчелу.
+     */
     public int getNearbyColonySize(LivingEntity animal) {
-        if (!canProcess(animal)) {
+        if (!canProcess(animal) || !supports(animal)) {
             return 0;
+        }
+
+        double radius = getConfiguredRadius();
+
+        if (radius <= 0) {
+            return 1;
         }
 
         List<LivingEntity> nearby = findNearbyAnimals(
                 animal,
-                plugin.getConfig().getDouble(
-                        "colonies.radius",
-                        12.0
-                ),
+                radius,
                 COLONY_ANIMALS
         );
 
